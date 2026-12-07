@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leak Finder — Acoustic Leak Scanner</title>
+<style>
+  :root{
+    --paper:#FAF7F0; --ink:#1A1814; --navy:#16233F; --amber:#E8A317; --terra:#C05A2E;
+    --pipe:#1E5B70; --pipe-deep:#0F3542; --card:#FFFDF7; --line:#E4DCCB;
+  }
+  *{box-sizing:border-box}
+  html{overflow-x:clip}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:Verdana,Geneva,sans-serif;font-size:15px;line-height:1.5}
+  h1,h2,h3{font-family:Georgia,'Times New Roman',serif;margin:0}
+  header.suite{display:flex;align-items:flex-start;gap:10px;padding:15px 14px 10px;border-bottom:3px solid var(--pipe)}
+  header.suite .mark{width:34px;height:34px;border-radius:7px;background:var(--navy);color:#FAF7F0;font-family:Georgia,serif;font-weight:bold;font-size:19px;display:flex;align-items:center;justify-content:center}
+  header.suite .name{font-family:Georgia,serif;font-weight:bold;font-size:18px;line-height:1.15}
+  header.suite .byline{font-size:12px;color:#5a5344}
+  @media (min-width:900px){
+    header.suite{padding:17px 24px 12px}
+    header.suite .mark{width:36px;height:36px}
+    header.suite .name{font-size:20px}
+  }
+  main{max-width:760px;margin:0 auto;padding:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:0 0 14px}
+  .gas{border:2px solid var(--terra);background:#F9E9E0;border-radius:10px;padding:12px 14px;margin:0 0 14px;font-size:14.5px}
+  .gas b{color:var(--terra)}
+  button{min-height:44px;padding:10px 16px;border-radius:8px;border:1px solid var(--navy);background:var(--navy);color:#fff;font-family:Verdana,sans-serif;font-size:14px;cursor:pointer}
+  button.secondary{background:#fff;color:var(--navy)}
+  button.preset[aria-pressed="true"]{background:var(--pipe);border-color:var(--pipe)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  canvas#spec{width:100%;height:150px;display:block;background:var(--pipe-deep);border-radius:8px}
+  .meterwrap{background:#E9E2D0;border-radius:8px;height:34px;position:relative;overflow:hidden;margin-top:8px}
+  .meterfill{position:absolute;top:0;bottom:0;left:0;width:0%;background:linear-gradient(90deg,#3E7CB1,var(--amber),var(--terra))}
+  .meterpeak{position:absolute;top:0;bottom:0;width:3px;background:var(--ink);left:0%}
+  .bigdb{font-family:Georgia,serif;font-size:40px;font-weight:bold;text-align:center}
+  .notice{border-left:4px solid var(--amber);background:#FBF3DC;padding:10px 12px;border-radius:0 8px 8px 0;font-size:13.5px}
+  .hidden{display:none}
+  .kv{display:flex;justify-content:space-between;border-bottom:1px dotted var(--line);padding:5px 0;font-size:14px}
+  footer{max-width:760px;margin:0 auto;padding:6px 14px 26px;font-size:12.5px;color:#5a5344}
+</style>
+</head>
+<body>
+<div id="oicBar" style="display:none;text-align:right;padding:8px 2px 0;">
+  <a id="oicBtn" href="#" style="display:inline-block;font:600 13px/1 Verdana, sans-serif;color:#16233F;background:#E8A317;border-radius:999px;padding:10px 16px;text-decoration:none;">Open in Chrome</a>
+</div>
+<script>
+(function(){
+  var ua = navigator.userAgent || "";
+  var isAndroid = /Android/i.test(ua);
+  var isPlainChrome = /Chrome\//.test(ua) && !/SamsungBrowser|EdgA|Edg\/|OPR\/|Brave/i.test(ua);
+  if (!isAndroid || isPlainChrome) return;
+  var bar = document.getElementById('oicBar');
+  var btn = document.getElementById('oicBtn');
+  if (!bar || !btn) return;
+  btn.href = 'intent://' + location.host + location.pathname + location.search +
+    '#Intent;scheme=https;package=com.android.chrome;end';
+  bar.style.display = 'block';
+})();
+</script>
+
+<header class="suite">
+  <div class="mark" aria-hidden="true">L</div>
+  <div>
+    <div class="name">Leak Finder</div>
+    <div class="byline">Acoustic scanner · your phone's microphone is the sensor</div>
+  </div>
+</header>
+<main>
+  <div class="gas" role="note"><b>THIS TOOL CANNOT DETECT GAS.</b> No phone has a gas sensor. If you smell gas, leave the building and call your gas utility or emergency services — do not use this app. Leak Finder listens for the <i>sound</i> of moving water and air only.</div>
+
+  <section class="card">
+    <h2>1 · Calibrate the quiet room</h2>
+    <p style="font-size:14px">Stand where you will scan, with everything as quiet as it gets. Capture 3 seconds of room noise so the scanner can show leak sound <i>above</i> your room's floor.</p>
+    <div class="row"><button id="calBtn" type="button">Capture quiet room (3s)</button></div>
+    <p id="calState" style="font-size:13.5px">No baseline yet — the scanner will show raw levels.</p>
+  </section>
+
+  <section class="card">
+    <h2>2 · Scan</h2>
+    <canvas id="spec" width="680" height="150" aria-label="Live sound spectrum"></canvas>
+    <div class="bigdb"><span id="dbVal">—</span></div>
+    <p style="text-align:center;font-size:13px;margin:0">level above the quiet room (relative dB — phones are not calibrated sound meters)</p>
+    <div class="meterwrap"><div class="meterfill" id="meterFill"></div><div class="meterpeak" id="meterPeak"></div></div>
+    <div class="row">
+      <button class="preset" data-band="all" aria-pressed="true" type="button">All sound</button>
+      <button class="preset" data-band="drip" aria-pressed="false" type="button">Drip (low)</button>
+      <button class="preset" data-band="hiss" aria-pressed="false" type="button">Hiss (high)</button>
+      <button class="preset" data-band="spray" aria-pressed="false" type="button">Spray (mid)</button>
+    </div>
+    <div class="row">
+      <button id="startBtn" type="button">Start listening</button>
+      <button id="peakBtn" class="secondary" type="button">Reset peak</button>
+    </div>
+    <p id="scanMsg" style="font-size:13.5px"></p>
+    <p style="font-size:14px">Move the phone slowly along the pipe, wall or floor. The leak is where the level <b>peaks and stays</b> — mark that spot, then confirm with a recording.</p>
+  </section>
+
+  <section class="card">
+    <h2>3 · Record &amp; compare</h2>
+    <p style="font-size:14px">Record a few seconds at the peak spot and at a quiet spot. Play them back side by side — a real leak hisses or drips the same way every time; room noise does not.</p>
+    <div class="row">
+      <button id="recBtn" class="secondary" type="button">Record 5 seconds</button>
+    </div>
+    <div id="recList"><p style="font-size:14px">No recordings yet. Recordings stay on this device, in this page, and are gone when you close it.</p></div>
+  </section>
+
+  <section class="card">
+    <h2>What this tool can and cannot hear</h2>
+    <div class="notice"><b>Honest ceiling.</b> Leak Finder can surface audible household leaks — a dripping valve, a hissing fitting, a running toilet, spray under pressure. A silent pinhole leak behind a wall or underground makes too little sound at the surface for any phone microphone; finding those is professional ground-microphone territory. A peak on the scanner is a reason to look, not proof of a leak.</div>
+    <div class="kv"><span>Works on</span><b>Android and iPhone (microphone permission needed)</b></div>
+    <div class="kv"><span>Levels</span><b>Relative to your quiet room — not a calibrated dB reading</b></div>
+    <div class="kv"><span>Audio</span><b>Analysed on this device; nothing is uploaded</b></div>
+  </section>
+  <section class="card">
+    <h2>4 · Night Watch — leave it listening overnight</h2>
+    <p style="font-size:14px">Some leaks only perform at night: the toilet that refills itself at 3 a.m., the drip that starts when the house cools, the pipe that knocks when pressure settles. Set the phone in the room, plug it in, and start Night Watch before bed. It listens passively and logs every sound event with its time — drips, knocks and refill-length runs — so the morning shows you a timeline instead of a suspicion.</p>
+    <div class="notice"><b>Honest limits.</b> Night Watch logs SOUNDS and their shapes; the labels (drip-like, knock, sustained run) are best guesses from how the sound behaves, not identifications. It cannot detect gas, and a silent leak stays silent. Phone plugged in, screen can sleep — keep this page open in the browser. Audio is analysed on this device; the log stores times and sound shapes, not recordings.</div>
+    <div class="row">
+      <button id="nwStart" type="button">Start Night Watch</button>
+      <button id="nwStop" class="secondary" type="button" disabled>Stop &amp; show the night</button>
+    </div>
+    <p id="nwStatus" style="font-size:14px">Not running.</p>
+    <div id="nwLog"></div>
+  </section>
+</main>
+<footer>
+  <p>Leak Finder uses your microphone on this device only. If you smell gas, leave and call your gas utility or emergency services.</p>
+  <p>This app was designed and built with help from AI tools and checked by a person.</p>
+</footer>
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var ctx = null, analyser = null, stream = null, dataArr = null;
+  var baseline = null, band = "all", peak = 0, recs = [], recorder = null;
+
+  var BANDS = { all:[20,16000], drip:[100,1200], hiss:[4000,12000], spray:[1500,6000] };
+
+  function ensureCtx(){
+    if (ctx) return true;
+    try {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      analyser = ctx.createAnalyser(); analyser.fftSize = 2048;
+      dataArr = new Uint8Array(analyser.frequencyBinCount);
+      return true;
+    } catch(e){ return false; }
+  }
+  function startMic(){
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      $("scanMsg").textContent = "This browser cannot open the microphone for web pages.";
+      return Promise.reject(new Error("no getUserMedia"));
+    }
+    if (stream) return Promise.resolve();
+    return navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}})
+      .then(function(s){
+        stream = s;
+        var src = ctx.createMediaStreamSource(s);
+        src.connect(analyser);
+        $("scanMsg").textContent = "Listening. Move slowly along the run and watch for the peak.";
+        requestAnimationFrame(tick);
+      })
+      .catch(function(){
+        $("scanMsg").textContent = "Microphone permission was not granted — the scanner cannot run without it. Allow microphone access for this site and tap Start listening again.";
+      });
+  }
+  function bandLevel(){
+    analyser.getByteFrequencyData(dataArr);
+    var nyq = ctx.sampleRate/2, range = BANDS[band];
+    var i0 = Math.floor(range[0]/nyq*dataArr.length), i1 = Math.min(dataArr.length-1, Math.ceil(range[1]/nyq*dataArr.length));
+    var sum = 0, n = 0;
+    for (var i=i0;i<=i1;i++){ sum += dataArr[i]; n++; }
+    return n ? sum/n/255 : 0;
+  }
+  function tick(){
+    if (!analyser) return;
+    var lvl = bandLevel();
+    var rel = baseline !== null ? lvl - baseline : lvl;
+    var db = (Math.max(0, rel) * 60).toFixed(1);
+    $("dbVal").textContent = db;
+    var pct = Math.min(100, Math.max(0, rel*160));
+    $("meterFill").style.width = pct + "%";
+    if (pct > peak){ peak = pct; $("meterPeak").style.left = "calc(" + peak + "% - 2px)"; }
+    drawSpec();
+    requestAnimationFrame(tick);
+  }
+  function drawSpec(){
+    var c = $("spec"), g = c.getContext("2d");
+    g.clearRect(0,0,c.width,c.height);
+    var range = BANDS[band], nyq = ctx.sampleRate/2;
+    g.fillStyle = "rgba(232,163,23,.18)";
+    var x0 = range[0]/nyq*c.width, x1 = range[1]/nyq*c.width;
+    g.fillRect(x0, 0, x1-x0, c.height);
+    g.fillStyle = "#7FC4B2";
+    var bars = 64, step = Math.floor(dataArr.length/bars);
+    for (var b=0;b<bars;b++){
+      var v = dataArr[b*step]/255, h = v*c.height;
+      g.fillRect(b*(c.width/bars)+1, c.height-h, c.width/bars-2, h);
+    }
+  }
+  document.querySelectorAll(".preset").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      document.querySelectorAll(".preset").forEach(function(b){ b.setAttribute("aria-pressed","false"); });
+      btn.setAttribute("aria-pressed","true");
+      band = btn.getAttribute("data-band"); peak = 0;
+    });
+  });
+  $("startBtn").addEventListener("click", function(){ if (ensureCtx()){ if (ctx.resume) ctx.resume(); startMic(); } });
+  $("peakBtn").addEventListener("click", function(){ peak = 0; $("meterPeak").style.left = "0%"; });
+  $("calBtn").addEventListener("click", function(){
+    if (!ensureCtx()) return;
+    if (ctx.resume) ctx.resume();
+    startMic().then(function(){
+      $("calState").textContent = "Capturing… stay quiet.";
+      var acc = 0, n = 0, t0 = performance.now();
+      (function sample(){
+        acc += bandLevel(); n++;
+        if (performance.now() - t0 < 3000) requestAnimationFrame(sample);
+        else {
+          baseline = acc/Math.max(1,n);
+          $("calState").textContent = "Quiet-room baseline captured. The scanner now shows leak sound above this floor.";
+        }
+      })();
+    });
+  });
+  $("recBtn").addEventListener("click", function(){
+    if (!ensureCtx()) return;
+    if (ctx.resume) ctx.resume();
+    startMic().then(function(){
+      if (!window.MediaRecorder){ $("recList").innerHTML = "<p style='font-size:14px'>This browser cannot record audio in the page. Use the scanner live instead.</p>"; return; }
+      var chunks = [];
+      recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = function(e){ if (e.data.size) chunks.push(e.data); };
+      recorder.onstop = function(){
+        var url = URL.createObjectURL(new Blob(chunks, {type: recorder.mimeType || "audio/webm"}));
+        recs.push(url);
+        var html = "";
+        recs.forEach(function(u, i){
+          html += '<div class="kv"><span>Recording ' + (i+1) + '</span></div><audio controls src="' + u + '" style="width:100%"></audio>';
+        });
+        $("recList").innerHTML = html;
+      };
+      recorder.start();
+      $("recBtn").textContent = "Recording…";
+      setTimeout(function(){ if (recorder && recorder.state !== "inactive") recorder.stop(); $("recBtn").textContent = "Record 5 seconds"; }, 5000);
+    });
+  });
+})();
+</script>
+<script>
+/* ---- Night Watch (mode of Leak Finder): passive overnight event log ---- */
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var NWKEY = "fac_night_watch_v1";
+  var nwCtx=null, nwAnalyser=null, nwStream=null, nwTimer=null, running=false;
+  var baseBuf=[], baseline=-80, events=[], openRun=null, lastSpikeAt=0, dripTrain=null;
+
+  function loadNights(){ try{ return JSON.parse(localStorage.getItem(NWKEY)||"[]"); }catch(e){ return []; } }
+  function classify(durSec, peakDb){
+    if (durSec >= 20) return "Sustained run — refill-cycle-like ("+Math.round(durSec)+"s)";
+    if (durSec <= 1.5) return "Short transient — knock / drip-like";
+    return "Sound event ("+Math.round(durSec)+"s)";
+  }
+  function renderNights(){
+    var nights=loadNights();
+    if(!nights.length && !events.length){ $("nwLog").innerHTML=""; return; }
+    var html="";
+    if(events.length){
+      html+="<p style='font-size:14px'><b>Last night (this device):</b></p>";
+      events.forEach(function(ev){
+        html+='<div class="kv"><span>'+new Date(ev.t).toLocaleTimeString()+'</span><b>'+ev.label+' · peak '+ev.peak.toFixed(1)+' dB (relative)</b></div>';
+      });
+    }
+    nights.slice(0,3).forEach(function(n){
+      html+="<p style='font-size:14px'><b>"+new Date(n.start).toLocaleDateString()+"</b> — "+n.events.length+" events: "+
+        n.events.map(function(ev){ return new Date(ev.t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+" "+ev.label.split(' — ')[0].toLowerCase(); }).join(" · ")+"</p>";
+    });
+    if(html) html+="<p style='font-size:12px'>Labels are best guesses from the sound's shape and length — the times and the pattern are the evidence; what made each sound is for you (or a plumber) to confirm. Levels are relative, not calibrated dB.</p>";
+    $("nwLog").innerHTML=html;
+  }
+  function sample(){
+    var buf=new Float32Array(2048);
+    nwAnalyser.getFloatTimeDomainData(buf);
+    var sum=0; for(var i=0;i<buf.length;i++) sum+=buf[i]*buf[i];
+    var rms=Math.sqrt(sum/buf.length);
+    var db= rms>0 ? 20*Math.log10(rms) : -100;
+    var now=Date.now();
+    /* rolling quiet baseline from the lowest recent samples */
+    baseBuf.push(db); if(baseBuf.length>120) baseBuf.shift();
+    var sorted=baseBuf.slice().sort(function(a,b){return a-b;});
+    baseline=sorted[Math.floor(sorted.length*0.2)];
+    var above=db-baseline;
+    if(above>=7){
+      if(!openRun) openRun={ start:now, peak:db };
+      if(db>openRun.peak) openRun.peak=db;
+    } else if(openRun && above<4){
+      var dur=(now-openRun.start)/1000;
+      if(dur>=0.4 || openRun.peak-baseline>=12){
+        events.push({ t:openRun.start, label:classify(dur, openRun.peak), peak:openRun.peak });
+        renderNights();
+      }
+      openRun=null;
+    }
+    $("nwStatus").textContent="Night Watch is listening — baseline "+baseline.toFixed(1)+" dB (relative), "+events.length+" events so far. Leave the phone plugged in, in the room, with this page open.";
+  }
+  $("nwStart").addEventListener("click", function(){
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ $("nwStatus").textContent="This browser cannot open the microphone for web pages."; return; }
+    navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false } })
+    .then(function(s){
+      nwStream=s;
+      nwCtx=new (window.AudioContext||window.webkitAudioContext)();
+      var src=nwCtx.createMediaStreamSource(s);
+      nwAnalyser=nwCtx.createAnalyser(); nwAnalyser.fftSize=2048;
+      src.connect(nwAnalyser);
+      events=[]; baseBuf=[]; openRun=null; running=true;
+      nwTimer=setInterval(sample, 250);
+      $("nwStart").disabled=true; $("nwStop").disabled=false;
+      $("nwStatus").textContent="Night Watch started "+new Date().toLocaleTimeString()+" — settling a quiet baseline…";
+    })
+    .catch(function(){ $("nwStatus").textContent="Microphone permission was not granted — Night Watch cannot run without it."; });
+  });
+  $("nwStop").addEventListener("click", function(){
+    if(nwTimer) clearInterval(nwTimer);
+    if(nwStream) nwStream.getTracks().forEach(function(t){ t.stop(); });
+    running=false;
+    var nights=loadNights();
+    nights.unshift({ start:new Date(Date.now()-1).toISOString(), events:events });
+    try{ localStorage.setItem(NWKEY, JSON.stringify(nights.slice(0,14))); }catch(e){}
+    $("nwStart").disabled=false; $("nwStop").disabled=true;
+    $("nwStatus").textContent="Night Watch stopped. "+events.length+" events logged overnight — the timeline is below and stays on this phone.";
+    renderNights();
+  });
+  renderNights();
+})();
+</script>
+</body>
+</html>
