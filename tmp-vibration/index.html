@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Appliance Vibration Check — Is It Shaking More Than It Should?</title>
+<style>
+  :root{ --ink:#26221d; --accent:#7A4A21; --accent2:#C98B4B; --paper:#faf8f4; --card:#fff; --line:#e3d5c3; --warn:#9a3b1e; --good:#2e6b34; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; font-family:Verdana,Geneva,sans-serif; background:var(--paper); color:var(--ink); }
+  header{ background:var(--accent); color:#fff; padding:14px 16px; }
+  header h1{ margin:0; font-family:Georgia,serif; font-size:21px; }
+  header p{ margin:4px 0 0; font-size:12.5px; opacity:.92; }
+  main{ max-width:760px; margin:0 auto; padding:14px 14px 40px; }
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin:12px 0; }
+  h2{ font-family:Georgia,serif; font-size:17px; margin:2px 0 8px; }
+  p, li{ font-size:13.5px; line-height:1.5; }
+  .honest{ border-left:5px solid var(--accent2); }
+  button{ min-height:48px; font-size:15px; border:0; border-radius:10px; padding:10px 16px; background:var(--accent); color:#fff; cursor:pointer; }
+  button.alt{ background:#f0e4d3; color:var(--ink); }
+  button:disabled{ opacity:.45; }
+  label{ display:block; font-size:12.5px; font-weight:bold; margin:10px 0 4px; }
+  select, input{ width:100%; min-height:44px; font-size:16px; padding:8px; border:1px solid #cdb694; border-radius:8px; background:#fff; }
+  .big{ font-size:32px; font-weight:bold; text-align:center; margin:6px 0; font-variant-numeric:tabular-nums; }
+  canvas{ width:100%; height:110px; background:#171310; border-radius:8px; }
+  table{ width:100%; border-collapse:collapse; font-size:13px; }
+  th, td{ border-bottom:1px solid var(--line); padding:7px 6px; text-align:left; }
+  .small{ font-size:12px; opacity:.85; }
+  .warnTxt{ color:var(--warn); font-weight:bold; } .goodTxt{ color:var(--good); font-weight:bold; }
+  @media print{ button, header{ display:none; } }
+</style>
+</head>
+<body>
+<div id="oicBar" style="display:none;text-align:right;padding:8px 2px 0;">
+  <a id="oicBtn" href="#" style="display:inline-block;font:600 13px/1 Verdana, sans-serif;color:#16233F;background:#E8A317;border-radius:999px;padding:10px 16px;text-decoration:none;">Open in Chrome</a>
+</div>
+<script>
+(function(){
+  var ua = navigator.userAgent || "";
+  var isAndroid = /Android/i.test(ua);
+  var isPlainChrome = /Chrome\//.test(ua) && !/SamsungBrowser|EdgA|Edg\/|OPR\/|Brave/i.test(ua);
+  if (!isAndroid || isPlainChrome) return;
+  var bar = document.getElementById('oicBar');
+  var btn = document.getElementById('oicBtn');
+  if (!bar || !btn) return;
+  btn.href = 'intent://' + location.host + location.pathname + location.search +
+    '#Intent;scheme=https;package=com.android.chrome;end';
+  bar.style.display = 'block';
+})();
+</script>
+
+<header>
+  <h1>Appliance Vibration Check</h1>
+  <p>Phone Instruments · rest the phone on the machine, and keep the receipts</p>
+</header>
+<main>
+  <div class="card honest">
+    <h2>What this measures — honestly</h2>
+    <p>Lay the phone flat on the appliance, start a 30-second sample, and Vibration Check reads how hard the machine is shaking — the strength and the rhythm — and compares it with <strong>healthy-baseline guidance</strong> for that kind of machine.</p>
+    <p>This is a <strong>comparative, logged reading — not a mechanic's diagnosis</strong>. It cannot tell you WHICH part is failing. What it can do, and what a single service visit cannot, is show change over time: <strong>a dated log of readings is warranty evidence</strong> — it proves the shake was there, and growing, on the dates you recorded it. Keep the log; if you ever argue a warranty claim, this is the paper trail.</p>
+  </div>
+
+  <div class="card">
+    <h2>Take a reading</h2>
+    <label for="appliance">Appliance</label>
+    <select id="appliance">
+      <option value="washer">Washing machine (spin cycle)</option>
+      <option value="dryer">Tumble dryer</option>
+      <option value="fridge">Fridge / freezer</option>
+      <option value="dishwasher">Dishwasher</option>
+      <option value="hvac">HVAC / furnace / air handler</option>
+      <option value="other">Something else</option>
+    </select>
+    <label for="cycle">Cycle / state while measuring</label>
+    <input id="cycle" type="text" placeholder="e.g. spin, heavy load / compressor running">
+    <p class="small">Rest the phone FLAT on a solid top surface of the machine, screen up, nothing touching it. Start the cycle first, then start the sample. For a fridge, sample while the compressor is running.</p>
+    <div class="big" id="liveBig">—</div>
+    <canvas id="wave" width="720" height="110"></canvas>
+    <p id="sampleNote" class="small" style="text-align:center;">No sample yet. Motion access is asked for when you start — on iPhone, tap Allow.</p>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" id="startSample">Start 30-second sample</button>
+      <button type="button" id="saveSample" class="alt" disabled>Save to log</button>
+    </div>
+    <div id="verdictBox"></div>
+  </div>
+
+  <div class="card">
+    <h2>The log — your warranty paper trail</h2>
+    <div id="logBox"><p class="small">No readings yet. Readings are dated automatically and kept on this phone.</p></div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+      <button type="button" id="printLog" class="alt">Print / save the log</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>How the comparison works</h2>
+    <p>Each sample reports the vibration strength (RMS acceleration with gravity removed, in m/s²) and the dominant rhythm (Hz). Guidance bands below are broad, healthy-machine ranges gathered from appliance service guidance — a reading inside the band is reassuring, a reading above it means "worth attention", and a reading that CLIMBS across your log matters more than any single number.</p>
+    <ul>
+      <li><strong>Washer on spin:</strong> healthy machines usually sit under ~1.2 m/s² RMS on the cabinet top; walking, thumping or a climbing trend is the classic early bearing / load-balance warning.</li>
+      <li><strong>Fridge:</strong> a gentle hum, usually under ~0.25 m/s²; a new rattle or a rising trend often starts with levelling feet or a fan obstruction — cheap checks before expensive ones.</li>
+      <li><strong>HVAC / air handler:</strong> usually under ~0.6 m/s²; a growing low rhythm suggests blower imbalance or a loosening mount.</li>
+    </ul>
+  </div>
+</main>
+<script>
+"use strict";
+var KEY="fac_vibration_log_v1";
+function $(id){ return document.getElementById(id); }
+var BANDS={ washer:1.2, dryer:1.0, fridge:0.25, dishwasher:0.8, hvac:0.6, other:1.0 };
+var NAMES={ washer:"Washing machine", dryer:"Tumble dryer", fridge:"Fridge / freezer", dishwasher:"Dishwasher", hvac:"HVAC / air handler", other:"Other appliance" };
+var sampling=false, samples=[], lastResult=null, waveCtx=$("wave").getContext("2d");
+
+function onMotion(e){
+  if(!sampling) return;
+  var a=e.acceleration; /* gravity-removed where the platform provides it */
+  if(!a || a.x===null){
+    a=e.accelerationIncludingGravity;
+    if(!a) return;
+    /* crude gravity removal: subtract the running mean handled by high-pass below */
+    samples.push({ t:performance.now(), x:a.x, y:a.y, z:a.z, raw:true });
+    return;
+  }
+  samples.push({ t:performance.now(), x:a.x, y:a.y, z:a.z, raw:false });
+  var m=Math.sqrt(a.x*a.x+a.y*a.y+a.z*a.z);
+  $("liveBig").textContent=m.toFixed(2)+" m/s²";
+  drawWave(m);
+}
+var waveX=0;
+function drawWave(m){
+  var c=$("wave");
+  if(waveX===0){ waveCtx.fillStyle="#171310"; waveCtx.fillRect(0,0,c.width,c.height); }
+  waveCtx.strokeStyle="#14100d"; waveCtx.beginPath(); waveCtx.moveTo(waveX,0); waveCtx.lineTo(waveX,c.height); waveCtx.stroke();
+  var y=c.height-Math.min(c.height-4, m*28);
+  waveCtx.fillStyle="#C98B4B"; waveCtx.fillRect(waveX, y, 2, 2.5);
+  waveX=(waveX+2)%c.width;
+}
+function startListening(){
+  if(typeof DeviceMotionEvent!=="undefined" && typeof DeviceMotionEvent.requestPermission==="function"){
+    DeviceMotionEvent.requestPermission().then(function(r){
+      if(r==="granted") window.addEventListener("devicemotion", onMotion);
+      else alert("Motion access was not granted — the reading needs it.");
+    }).catch(function(){ alert("Motion access could not be requested in this browser."); });
+  } else if(typeof DeviceMotionEvent!=="undefined"){
+    window.addEventListener("devicemotion", onMotion);
+  } else {
+    alert("This phone/browser does not expose motion data to the web, so Vibration Check cannot read it here. That is a platform limit, stated plainly rather than faked.");
+  }
+}
+$("startSample").addEventListener("click", function(){
+  startListening();
+  samples=[]; sampling=true; waveX=0;
+  $("startSample").disabled=true;
+  $("sampleNote").textContent="Sampling for 30 seconds — leave the phone resting on the machine…";
+  var left=30;
+  var iv=setInterval(function(){ left--; if(left>0) $("sampleNote").textContent="Sampling… "+left+"s left. Leave the phone resting."; }, 1000);
+  setTimeout(function(){
+    clearInterval(iv); sampling=false; $("startSample").disabled=false;
+    finishSample();
+  }, 30000);
+});
+function finishSample(){
+  if(samples.length<20){ $("sampleNote").textContent="Too few motion samples arrived ("+samples.length+") — the reading cannot be trusted. Check motion permission and try again."; return; }
+  /* magnitude series; for raw (gravity-included) samples, high-pass by subtracting a slow moving average */
+  var mags=samples.map(function(s){ return Math.sqrt(s.x*s.x+s.y*s.y+s.z*s.z); });
+  if(samples[0].raw){
+    var win=25, hp=[];
+    for(var i=0;i<mags.length;i++){
+      var a=Math.max(0,i-win), b=Math.min(mags.length,i+win), s=0;
+      for(var j=a;j<b;j++) s+=mags[j];
+      hp.push(Math.abs(mags[i]-s/(b-a)));
+    }
+    mags=hp;
+  }
+  var sum=0; mags.forEach(function(m){ sum+=m*m; });
+  var rms=Math.sqrt(sum/mags.length);
+  var peak=Math.max.apply(null, mags);
+  /* dominant rhythm via zero-crossing rate of the demeaned magnitude series */
+  var mean=mags.reduce(function(a,b){return a+b;},0)/mags.length, cross=0;
+  for(var k=1;k<mags.length;k++){ if((mags[k-1]-mean)*(mags[k]-mean)<0) cross++; }
+  var dur=(samples[samples.length-1].t-samples[0].t)/1000;
+  var hz=Math.round((cross/2)/Math.max(1,dur)*10)/10;
+  lastResult={ rms:Math.round(rms*100)/100, peak:Math.round(peak*100)/100, hz:hz, n:samples.length };
+  $("liveBig").textContent=lastResult.rms.toFixed(2)+" m/s² RMS";
+  var band=BANDS[$("appliance").value];
+  var verdict, cls;
+  if(rms<=band){ verdict="INSIDE the healthy-guidance band for a "+NAMES[$("appliance").value].toLowerCase()+" (under ~"+band+" m/s²). Reassuring — and now it's on the record."; cls="goodTxt"; }
+  else if(rms<=band*1.8){ verdict="ABOVE the healthy-guidance band (~"+band+" m/s²) — worth attention: check levelling and load balance first, and re-measure in a few weeks to see the trend."; cls="warnTxt"; }
+  else { verdict="WELL ABOVE the healthy-guidance band (~"+band+" m/s²). If the machine also sounds wrong, stop using it and call service — and save this reading to the log first: it is dated evidence."; cls="warnTxt"; }
+  $("verdictBox").innerHTML="<p class='"+cls+"'>"+verdict+"</p><p class='small'>Peak "+lastResult.peak.toFixed(2)+" m/s² · dominant rhythm ~"+hz+" Hz · "+lastResult.n+" samples. Comparative guidance, not a diagnosis.</p>";
+  $("sampleNote").textContent="Sample complete.";
+  $("saveSample").disabled=false;
+}
+$("saveSample").addEventListener("click", function(){
+  if(!lastResult) return;
+  var log=[]; try{ log=JSON.parse(localStorage.getItem(KEY)||"[]"); }catch(e){}
+  log.unshift({ t:new Date().toISOString(), appliance:$("appliance").value, cycle:$("cycle").value||"", rms:lastResult.rms, peak:lastResult.peak, hz:lastResult.hz });
+  try{ localStorage.setItem(KEY, JSON.stringify(log.slice(0,120))); }catch(e){}
+  $("saveSample").disabled=true; renderLog();
+});
+function renderLog(){
+  var log=[]; try{ log=JSON.parse(localStorage.getItem(KEY)||"[]"); }catch(e){}
+  if(!log.length) return;
+  var h="<table><tr><th>Date</th><th>Appliance</th><th>Cycle</th><th>RMS</th><th>Peak</th><th>Rhythm</th></tr>";
+  log.forEach(function(r){ h+="<tr><td>"+new Date(r.t).toLocaleString()+"</td><td>"+(NAMES[r.appliance]||r.appliance)+"</td><td>"+(r.cycle||"—")+"</td><td>"+r.rms.toFixed(2)+" m/s²</td><td>"+r.peak.toFixed(2)+"</td><td>~"+r.hz+" Hz</td></tr>"; });
+  h+="</table><p class='small'>A dated log like this is warranty evidence: it shows the condition existed, and how it changed, on recorded dates. Figures are comparative phone-sensor readings, not a mechanic's diagnosis.</p>";
+  $("logBox").innerHTML=h;
+}
+$("printLog").addEventListener("click", function(){ window.print(); });
+renderLog();
+</script>
+</body>
+</html>
