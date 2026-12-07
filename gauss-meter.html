@@ -45,6 +45,24 @@
 </style>
 </head>
 <body>
+<div id="oicBar" style="display:none;text-align:right;padding:8px 2px 0;">
+  <a id="oicBtn" href="#" style="display:inline-block;font:600 13px/1 Verdana, sans-serif;color:#16233F;background:#E8A317;border-radius:999px;padding:10px 16px;text-decoration:none;">Open in Chrome</a>
+</div>
+<script>
+(function(){
+  var ua = navigator.userAgent || "";
+  var isAndroid = /Android/i.test(ua);
+  var isPlainChrome = /Chrome\//.test(ua) && !/SamsungBrowser|EdgA|Edg\/|OPR\/|Brave/i.test(ua);
+  if (!isAndroid || isPlainChrome) return;
+  var bar = document.getElementById('oicBar');
+  var btn = document.getElementById('oicBtn');
+  if (!bar || !btn) return;
+  btn.href = 'intent://' + location.host + location.pathname + location.search +
+    '#Intent;scheme=https;package=com.android.chrome;end';
+  bar.style.display = 'block';
+})();
+</script>
+
 <header class="suite">
   <div class="mark" aria-hidden="true">G</div>
   <div>
