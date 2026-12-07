@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiet Check — How Much Sound Does This Barrier Block?</title>
+<style>
+  :root{ --ink:#23202b; --accent:#4A3F78; --accent2:#8B7FC7; --paper:#faf9f6; --card:#fff; --line:#d9d5e6; --warn:#9a3b1e; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; font-family:Verdana,Geneva,sans-serif; background:var(--paper); color:var(--ink); }
+  header{ background:var(--accent); color:#fff; padding:14px 16px; }
+  header h1{ margin:0; font-family:Georgia,serif; font-size:22px; }
+  header p{ margin:4px 0 0; font-size:12.5px; opacity:.92; }
+  main{ max-width:760px; margin:0 auto; padding:14px 14px 40px; }
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin:12px 0; }
+  h2{ font-family:Georgia,serif; font-size:17px; margin:2px 0 8px; }
+  p, li{ font-size:13.5px; line-height:1.5; }
+  .honest{ border-left:5px solid var(--accent2); }
+  button{ min-height:48px; font-size:15px; border:0; border-radius:10px; padding:10px 16px; background:var(--accent); color:#fff; cursor:pointer; }
+  button.alt{ background:#e9e6f4; color:var(--ink); }
+  button:disabled{ opacity:.45; }
+  label{ display:block; font-size:12.5px; font-weight:bold; margin:10px 0 4px; }
+  select, input{ width:100%; min-height:44px; font-size:16px; padding:8px; border:1px solid #c2bcd8; border-radius:8px; background:#fff; }
+  .big{ font-size:34px; font-weight:bold; text-align:center; margin:6px 0; font-variant-numeric:tabular-nums; }
+  .step{ border:1px dashed var(--accent2); border-radius:10px; padding:10px 12px; margin:10px 0; }
+  .step.done{ border-style:solid; background:#f2f0fa; }
+  .barWrap{ background:#e9e6f4; border-radius:8px; height:18px; overflow:hidden; }
+  .bar{ background:var(--accent2); height:100%; width:0%; transition:width .12s; }
+  table{ width:100%; border-collapse:collapse; font-size:13px; }
+  th, td{ border-bottom:1px solid var(--line); padding:7px 6px; text-align:left; }
+  .small{ font-size:12px; opacity:.85; }
+  .result{ font-size:16px; }
+</style>
+</head>
+<body>
+<div id="oicBar" style="display:none;text-align:right;padding:8px 2px 0;">
+  <a id="oicBtn" href="#" style="display:inline-block;font:600 13px/1 Verdana, sans-serif;color:#16233F;background:#E8A317;border-radius:999px;padding:10px 16px;text-decoration:none;">Open in Chrome</a>
+</div>
+<script>
+(function(){
+  var ua = navigator.userAgent || "";
+  var isAndroid = /Android/i.test(ua);
+  var isPlainChrome = /Chrome\//.test(ua) && !/SamsungBrowser|EdgA|Edg\/|OPR\/|Brave/i.test(ua);
+  if (!isAndroid || isPlainChrome) return;
+  var bar = document.getElementById('oicBar');
+  var btn = document.getElementById('oicBtn');
+  if (!bar || !btn) return;
+  btn.href = 'intent://' + location.host + location.pathname + location.search +
+    '#Intent;scheme=https;package=com.android.chrome;end';
+  bar.style.display = 'block';
+})();
+</script>
+
+<header>
+  <h1>Quiet Check</h1>
+  <p>Phone Instruments · how much sound THIS door, wall or window actually blocks</p>
+</header>
+<main>
+  <div class="card honest">
+    <h2>What this measures — honestly</h2>
+    <p>Quiet Check plays a steady pink-noise wash on one side of a barrier and measures what comes through the other side. The difference is a <strong>real measurement of your barrier, in your room, today</strong>.</p>
+    <p>It is <strong>never a lab STC rating</strong>. STC comes from a certified lab, one frequency band at a time, on a test wall built for the purpose. Your number is a single broad-band figure, and phone microphones report <strong>relative levels, not calibrated decibels</strong> — so treat the reduction as a comparison you can trust (before/after a seal, this door vs that door), not an absolute specification.</p>
+  </div>
+
+  <div class="card">
+    <h2>What you need</h2>
+    <p><strong>Best:</strong> two phones — one plays the noise (Phone A), this phone measures (Phone B). <strong>Or:</strong> any steady noise source on the far side (a Bluetooth speaker playing pink noise, a loud fan) and this phone to measure. The three steps below take about two minutes.</p>
+    <label for="barrier">What are you testing?</label>
+    <select id="barrier">
+      <option value="door">A door</option>
+      <option value="wall">A wall</option>
+      <option value="window">A window</option>
+      <option value="other">Something else</option>
+    </select>
+    <label for="noiseVol">Pink noise player (for Phone A)</label>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+      <button type="button" id="playNoise">Play pink noise</button>
+      <button type="button" id="stopNoise" class="alt" disabled>Stop</button>
+      <span class="small">Set Phone A's volume to about 3/4 and leave it there for all three steps.</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>The three measurements</h2>
+    <div class="big" id="liveLevel">— dB (relative)</div>
+    <div class="barWrap"><div class="bar" id="liveBar"></div></div>
+    <p class="small" style="text-align:center;">Live level on THIS phone's microphone</p>
+
+    <div class="step" id="step1">
+      <p><strong>Step 1 — Source side.</strong> Stand with this phone about 1 metre from the noise source, on the noisy side. <button type="button" id="m1">Measure source side</button></p>
+      <p class="small" id="r1">Not measured yet.</p>
+    </div>
+    <div class="step" id="step2">
+      <p><strong>Step 2 — Through the barrier.</strong> Go to the quiet side, close the door/window, stand about 1 metre from the barrier. <button type="button" id="m2">Measure through barrier</button></p>
+      <p class="small" id="r2">Not measured yet.</p>
+    </div>
+    <div class="step" id="step3">
+      <p><strong>Step 3 — The quiet room itself.</strong> Turn the noise OFF, stay on the quiet side. This is your room's own background, so we can show it honestly alongside. <button type="button" id="m3">Measure background</button></p>
+      <p class="small" id="r3">Not measured yet.</p>
+    </div>
+    <div id="resultBox"></div>
+  </div>
+
+  <div class="card">
+    <h2>Your checks</h2>
+    <div id="logBox"><p class="small">No checks saved yet. Finished checks are kept on this phone so you can compare before and after a fix — new seals, a heavier door, a second pane.</p></div>
+  </div>
+
+  <div class="card">
+    <h2>Reading your number</h2>
+    <ul>
+      <li><strong>~10 dB reduction:</strong> speech through it stays easy to follow — a hollow door with gaps will live here.</li>
+      <li><strong>~20 dB:</strong> speech is muffled to a murmur — a solid door, reasonably sealed.</li>
+      <li><strong>~30 dB:</strong> only loud sounds carry — a well-sealed solid barrier.</li>
+      <li>The usual villain is the gap, not the slab: a 1 cm gap under a door can cost more than the door itself earns. Measure, seal, measure again — that before/after is what this tool is for.</li>
+    </ul>
+  </div>
+</main>
+<script>
+"use strict";
+var KEY="fac_quiet_check_v1";
+function $(id){ return document.getElementById(id); }
+var actx=null, noiseSrc=null, stream=null, analyser=null, raf=null, liveDb=null;
+var meas={ source:null, through:null, back:null };
+
+/* ---- pink noise (Paul Kellett filter, generated into a looping buffer) ---- */
+function pinkBuffer(ctx){
+  var len=ctx.sampleRate*3, buf=ctx.createBuffer(1,len,ctx.sampleRate), d=buf.getChannelData(0);
+  var b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;
+  for(var i=0;i<len;i++){
+    var w=Math.random()*2-1;
+    b0=0.99886*b0+w*0.0555179; b1=0.99332*b1+w*0.0750759; b2=0.96900*b2+w*0.1538520;
+    b3=0.86650*b3+w*0.3104856; b4=0.55000*b4+w*0.5329522; b5=-0.7616*b5-w*0.0168980;
+    d[i]=(b0+b1+b2+b3+b4+b5+b6+w*0.5362)*0.11; b6=w*0.115926;
+  }
+  return buf;
+}
+$("playNoise").addEventListener("click", function(){
+  try{
+    if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)();
+    if(actx.state==="suspended") actx.resume();
+    noiseSrc=actx.createBufferSource(); noiseSrc.buffer=pinkBuffer(actx); noiseSrc.loop=true;
+    var g=actx.createGain(); g.gain.value=0.85;
+    noiseSrc.connect(g); g.connect(actx.destination); noiseSrc.start();
+    $("playNoise").disabled=true; $("stopNoise").disabled=false;
+  }catch(e){ alert("Audio playback is not available in this browser."); }
+});
+$("stopNoise").addEventListener("click", function(){
+  if(noiseSrc){ try{ noiseSrc.stop(); }catch(e){} noiseSrc=null; }
+  $("playNoise").disabled=false; $("stopNoise").disabled=true;
+});
+
+/* ---- microphone + relative level ---- */
+function ensureMic(){
+  if(analyser) return Promise.resolve();
+  return navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false } })
+  .then(function(s){
+    stream=s;
+    if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)();
+    if(actx.state==="suspended") actx.resume();
+    var src=actx.createMediaStreamSource(s);
+    analyser=actx.createAnalyser(); analyser.fftSize=2048;
+    src.connect(analyser);
+    tick();
+  })
+  .catch(function(){ alert("Microphone access is needed to measure. Allow it and try again — audio never leaves this phone."); throw new Error("mic"); });
+}
+var bufArr=new Float32Array(2048);
+function tick(){
+  if(!analyser) return;
+  analyser.getFloatTimeDomainData(bufArr);
+  var sum=0; for(var i=0;i<bufArr.length;i++) sum+=bufArr[i]*bufArr[i];
+  var rms=Math.sqrt(sum/bufArr.length);
+  liveDb = rms>0 ? 20*Math.log10(rms) : -100;
+  $("liveLevel").textContent = liveDb.toFixed(1)+" dB (relative)";
+  $("liveBar").style.width = Math.max(0, Math.min(100, (liveDb+90)/70*100))+"%";
+  raf=requestAnimationFrame(tick);
+}
+function measure(which, outEl, stepEl){
+  ensureMic().then(function(){
+    var vals=[];
+    var iv=setInterval(function(){ if(liveDb!==null) vals.push(liveDb); }, 100);
+    outEl.textContent="Measuring — hold still for 5 seconds…";
+    setTimeout(function(){
+      clearInterval(iv);
+      if(!vals.length){ outEl.textContent="No reading captured — try again."; return; }
+      vals.sort(function(a,b){return a-b;});
+      var med=vals[Math.floor(vals.length/2)];
+      meas[which]=Math.round(med*10)/10;
+      outEl.textContent="Measured: "+meas[which].toFixed(1)+" dB (relative), median of "+vals.length+" samples.";
+      stepEl.className="step done";
+      showResult();
+    }, 5000);
+  }).catch(function(){});
+}
+$("m1").addEventListener("click", function(){ measure("source", $("r1"), $("step1")); });
+$("m2").addEventListener("click", function(){ measure("through", $("r2"), $("step2")); });
+$("m3").addEventListener("click", function(){ measure("back", $("r3"), $("step3")); });
+
+function showResult(){
+  if(meas.source===null || meas.through===null) return;
+  var red=Math.round((meas.source-meas.through)*10)/10;
+  var floorNote = meas.back!==null ? " Your quiet room's own background measured "+meas.back.toFixed(1)+" dB — if the through-barrier reading sits close to it, the barrier may be doing even better than the headline number: the room itself is the floor." : "";
+  $("resultBox").innerHTML="<p class='result'><strong>Reduction through this "+$("barrier").value+": about "+red.toFixed(1)+" dB</strong> (relative measurement — a real reading of this barrier, not a lab STC rating)."+floorNote+"</p><button type='button' id='saveCheck'>Save this check</button>";
+  $("saveCheck").addEventListener("click", function(){
+    var log=[]; try{ log=JSON.parse(localStorage.getItem(KEY)||"[]"); }catch(e){}
+    log.unshift({ t:new Date().toISOString(), barrier:$("barrier").value, source:meas.source, through:meas.through, back:meas.back, reduction:red });
+    try{ localStorage.setItem(KEY, JSON.stringify(log.slice(0,50))); }catch(e){}
+    renderLog();
+    $("saveCheck").disabled=true; $("saveCheck").textContent="Saved";
+  });
+}
+function renderLog(){
+  var log=[]; try{ log=JSON.parse(localStorage.getItem(KEY)||"[]"); }catch(e){}
+  if(!log.length) return;
+  var h="<table><tr><th>When</th><th>Barrier</th><th>Source</th><th>Through</th><th>Reduction</th></tr>";
+  log.forEach(function(r){ h+="<tr><td>"+new Date(r.t).toLocaleString()+"</td><td>"+r.barrier+"</td><td>"+r.source.toFixed(1)+"</td><td>"+r.through.toFixed(1)+"</td><td><strong>"+r.reduction.toFixed(1)+" dB</strong></td></tr>"; });
+  $("logBox").innerHTML=h+"</table><p class='small'>All figures are relative levels from this phone's microphone — comparable with each other, not with lab figures.</p>";
+}
+renderLog();
+</script>
+</body>
+</html>
