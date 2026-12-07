@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Light Check — Light Levels & LED Flicker</title>
+<style>
+  :root{ --ink:#2b2413; --accent:#8A6D1F; --accent2:#E8C33A; --paper:#fbf9f2; --card:#fff; --line:#e2d9bd; --warn:#9a3b1e; --good:#2e6b34; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; font-family:Verdana,Geneva,sans-serif; background:var(--paper); color:var(--ink); }
+  header{ background:var(--accent); color:#fff; padding:14px 16px; }
+  header h1{ margin:0; font-family:Georgia,serif; font-size:22px; }
+  header p{ margin:4px 0 0; font-size:12.5px; opacity:.92; }
+  main{ max-width:760px; margin:0 auto; padding:14px 14px 40px; }
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin:12px 0; }
+  h2{ font-family:Georgia,serif; font-size:17px; margin:2px 0 8px; }
+  p, li{ font-size:13.5px; line-height:1.5; }
+  .honest{ border-left:5px solid var(--accent2); }
+  button{ min-height:48px; font-size:15px; border:0; border-radius:10px; padding:10px 16px; background:var(--accent); color:#fff; cursor:pointer; }
+  button.alt{ background:#f0e8cd; color:var(--ink); }
+  label{ display:block; font-size:12.5px; font-weight:bold; margin:10px 0 4px; }
+  select, input{ width:100%; min-height:44px; font-size:16px; padding:8px; border:1px solid #cfc294; border-radius:8px; background:#fff; }
+  .big{ font-size:34px; font-weight:bold; text-align:center; margin:6px 0; font-variant-numeric:tabular-nums; }
+  video{ width:100%; border-radius:10px; background:#111; }
+  canvas.strip{ width:100%; height:90px; background:#141414; border-radius:8px; }
+  table{ width:100%; border-collapse:collapse; font-size:13px; }
+  th, td{ border-bottom:1px solid var(--line); padding:7px 6px; text-align:left; }
+  .small{ font-size:12px; opacity:.85; }
+  .warnTxt{ color:var(--warn); font-weight:bold; }
+  .goodTxt{ color:var(--good); font-weight:bold; }
+</style>
+</head>
+<body>
+<div id="oicBar" style="display:none;text-align:right;padding:8px 2px 0;">
+  <a id="oicBtn" href="#" style="display:inline-block;font:600 13px/1 Verdana, sans-serif;color:#16233F;background:#E8A317;border-radius:999px;padding:10px 16px;text-decoration:none;">Open in Chrome</a>
+</div>
+<script>
+(function(){
+  var ua = navigator.userAgent || "";
+  var isAndroid = /Android/i.test(ua);
+  var isPlainChrome = /Chrome\//.test(ua) && !/SamsungBrowser|EdgA|Edg\/|OPR\/|Brave/i.test(ua);
+  if (!isAndroid || isPlainChrome) return;
+  var bar = document.getElementById('oicBar');
+  var btn = document.getElementById('oicBtn');
+  if (!bar || !btn) return;
+  btn.href = 'intent://' + location.host + location.pathname + location.search +
+    '#Intent;scheme=https;package=com.android.chrome;end';
+  bar.style.display = 'block';
+})();
+</script>
+
+<header>
+  <h1>Light Check</h1>
+  <p>Phone Instruments · is this spot bright enough — and is the bulb flickering?</p>
+</header>
+<main>
+  <div class="card honest">
+    <h2>What this measures — honestly</h2>
+    <p><strong>Light level:</strong> if your phone has an ambient light sensor, Light Check reads it. If not, it estimates from the camera. Either way the lux figure is a <strong>phone-sensor estimate</strong> — good for comparing spots and checking guidance bands, not a substitute for a calibrated lux meter. Treat it as ±30% or wider.</p>
+    <p><strong>Flicker:</strong> cheap LED bulbs often strobe at 100 or 120 Hz (twice the mains frequency). Your eyes mostly miss it; your head may not. A phone camera cannot sample 120 Hz directly — its frame rate aliases — so Light Check uses the camera's <strong>rolling-shutter banding</strong> instead: flicker paints moving dark bands across the image. Strong banding under one bulb and none under another is a real, comparable signal. What this tool reports is <strong>banding strength</strong>, labelled as such — never a lab flicker percentage.</p>
+  </div>
+
+  <div class="card">
+    <h2>1 · Light level</h2>
+    <div class="big" id="luxBig">— lux</div>
+    <p id="luxSource" class="small" style="text-align:center;">Start a reading to see the source and guidance.</p>
+    <label for="spot">What is this spot for?</label>
+    <select id="spot">
+      <option value="desk">Desk / reading / work</option>
+      <option value="kitchen">Kitchen counters</option>
+      <option value="plant">Houseplants</option>
+      <option value="room">General room</option>
+      <option value="hall">Hallway / stairs</option>
+    </select>
+    <p id="luxGuide"></p>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" id="startLux">Start light reading</button>
+      <button type="button" id="saveLux" class="alt" disabled>Save this reading</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2 · Flicker check (camera banding)</h2>
+    <p>Point the camera at a plain, evenly lit surface under the bulb you are testing (a white wall or sheet of paper works best), hold steady, and watch the strip: it shows one column of the image over time. <strong>Regular dark bands marching through = flicker.</strong> A smooth strip = no banding this camera can see.</p>
+    <video id="cam" autoplay playsinline muted></video>
+    <canvas class="strip" id="strip" width="720" height="90"></canvas>
+    <div class="big" id="bandBig">Banding: —</div>
+    <p id="bandNote" class="small" style="text-align:center;">Camera not started yet.</p>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" id="startCam">Start camera check</button>
+      <button type="button" id="saveFlicker" class="alt" disabled>Save this flicker check</button>
+    </div>
+    <p class="small">Daylight and good bulbs should show a near-smooth strip. If a bulb bands here, test a known-good bulb in the same spot to confirm it's the bulb, not the room.</p>
+  </div>
+
+  <div class="card">
+    <h2>Your saved checks</h2>
+    <div id="logBox"><p class="small">Nothing saved yet. Readings stay on this phone.</p></div>
+  </div>
+
+  <div class="card">
+    <h2>Guidance bands (common references)</h2>
+    <ul>
+      <li><strong>Desk / reading:</strong> 300–500 lux at the page.</li>
+      <li><strong>Kitchen counters:</strong> 300–750 lux.</li>
+      <li><strong>Houseplants:</strong> most foliage plants want the equivalent of bright indirect light — roughly 1,000+ lux for a good part of the day; low-light-tolerant plants manage at 100–400. (For true sun hours on a garden bed, the Sun Hours Spot Check is the right tool — it pairs with the Garden Planner.)</li>
+      <li><strong>General room:</strong> 100–300 lux. <strong>Hallway/stairs:</strong> 50–150 lux, more on the treads for safety.</li>
+    </ul>
+  </div>
+</main>
+<script>
+"use strict";
+var KEY="fac_light_check_v1";
+function $(id){ return document.getElementById(id); }
+var luxNow=null, luxHow="", bandScore=null, camStream=null, bandTimer=null;
+
+var GUIDES={
+  desk:[300,500,"Desk and reading guidance: 300–500 lux at the surface."],
+  kitchen:[300,750,"Kitchen counter guidance: 300–750 lux."],
+  plant:[1000,10000,"Bright indirect light for most foliage plants starts around 1,000 lux for much of the day; tolerant plants manage at 100–400."],
+  room:[100,300,"General room guidance: 100–300 lux."],
+  hall:[50,150,"Hallway and stairs guidance: 50–150 lux."]
+};
+function guideText(){
+  var g=GUIDES[$("spot").value];
+  var t=g[2];
+  if(luxNow!==null){
+    if(luxNow<g[0]) t+=" Your reading ("+Math.round(luxNow)+" lux, estimate) is BELOW the band.";
+    else if(luxNow>g[1]) t+=" Your reading ("+Math.round(luxNow)+" lux, estimate) is ABOVE the band — bright; check for glare.";
+    else t+=" Your reading ("+Math.round(luxNow)+" lux, estimate) sits INSIDE the band.";
+  }
+  $("luxGuide").textContent=t;
+}
+$("spot").addEventListener("change", guideText);
+
+/* ---- lux: AmbientLightSensor where present, camera estimate otherwise ---- */
+$("startLux").addEventListener("click", function(){
+  if("AmbientLightSensor" in window){
+    try{
+      var s=new AmbientLightSensor({ frequency: 2 });
+      s.addEventListener("reading", function(){
+        luxNow=s.illuminance; luxHow="ambient light sensor";
+        $("luxBig").textContent=Math.round(luxNow)+" lux (estimate)";
+        $("luxSource").textContent="Source: this phone's ambient light sensor. Phone-sensor estimate — compare spots, don't certify.";
+        $("saveLux").disabled=false; guideText();
+      });
+      s.addEventListener("error", function(){ startCameraLux(); });
+      s.start(); return;
+    }catch(e){ /* fall through to camera */ }
+  }
+  startCameraLux();
+});
+function startCameraLux(){
+  ensureCam().then(function(){
+    luxHow="camera estimate";
+    $("luxSource").textContent="Source: camera estimate (this phone exposes no light sensor to the web). Rough — ±30% or wider; compare spots, don't certify.";
+    setInterval(function(){
+      var lum=frameLuminance(); if(lum===null) return;
+      /* crude exposure-blind mapping: mid-grey at typical indoor auto-exposure ≈ few hundred lux */
+      luxNow=Math.max(1, Math.round(Math.pow(lum/255, 1.6)*1400));
+      $("luxBig").textContent="~"+luxNow+" lux (camera estimate)";
+      $("saveLux").disabled=false; guideText();
+    }, 1200);
+  }).catch(function(){});
+}
+
+/* ---- camera (shared by lux estimate + flicker strip) ---- */
+var video=$("cam"), strip=$("strip"), sctx=strip.getContext("2d");
+var probe=document.createElement("canvas"); probe.width=64; probe.height=64;
+var pctx=probe.getContext("2d", { willReadFrequently:true });
+function ensureCam(){
+  if(camStream) return Promise.resolve();
+  return navigator.mediaDevices.getUserMedia({ video:{ facingMode:"environment" }, audio:false })
+  .then(function(s){ camStream=s; video.srcObject=s; })
+  .catch(function(){ alert("Camera access is needed for this check. Allow it and try again — images never leave this phone."); throw new Error("cam"); });
+}
+function frameLuminance(){
+  if(!camStream || video.readyState<2) return null;
+  pctx.drawImage(video, 0, 0, 64, 64);
+  var d=pctx.getImageData(0,0,64,64).data, sum=0, n=0;
+  for(var i=0;i<d.length;i+=4){ sum+=0.2126*d[i]+0.7152*d[i+1]+0.0722*d[i+2]; n++; }
+  return sum/n;
+}
+/* rolling-shutter banding: sample the centre column's row luminance each frame into the strip;
+   flicker shows as regular horizontal bands in the source → vertical stripes marching in the strip. */
+$("startCam").addEventListener("click", function(){
+  ensureCam().then(function(){
+    $("bandNote").textContent="Watching… hold steady on a plain lit surface for ~8 seconds.";
+    var colData=[], x=0;
+    sctx.fillStyle="#141414"; sctx.fillRect(0,0,strip.width,strip.height);
+    if(bandTimer) clearInterval(bandTimer);
+    var rowMeans=[];
+    bandTimer=setInterval(function(){
+      if(video.readyState<2) return;
+      pctx.drawImage(video, 0, 0, 64, 64);
+      var d=pctx.getImageData(32,0,1,64).data, rows=[];
+      for(var r=0;r<64;r++){ var j=r*4; rows.push(0.2126*d[j]+0.7152*d[j+1]+0.0722*d[j+2]); }
+      rowMeans.push(rows);
+      /* draw this frame's column as a vertical line in the strip */
+      var img=sctx.createImageData(1, strip.height);
+      for(var y=0;y<strip.height;y++){
+        var v=rows[Math.floor(y/strip.height*64)];
+        img.data[y*4]=v; img.data[y*4+1]=v; img.data[y*4+2]=v; img.data[y*4+3]=255;
+      }
+      sctx.putImageData(img, x, 0); x=(x+1)%strip.width;
+      if(rowMeans.length>=40){
+        /* banding score: average within-frame row variance, normalised by mean level */
+        var tot=0, cnt=0, grand=0;
+        rowMeans.forEach(function(rows){
+          var m=rows.reduce(function(a,b){return a+b;},0)/rows.length; grand+=m;
+          var v=rows.reduce(function(a,b){return a+(b-m)*(b-m);},0)/rows.length;
+          tot+=Math.sqrt(v); cnt++;
+        });
+        var mean=grand/cnt, sd=tot/cnt;
+        bandScore=Math.round(sd/Math.max(1,mean)*1000)/10; /* % modulation-ish index */
+        var label, cls;
+        if(bandScore<4){ label="none visible"; cls="goodTxt"; }
+        else if(bandScore<9){ label="mild"; cls=""; }
+        else { label="STRONG"; cls="warnTxt"; }
+        $("bandBig").innerHTML="Banding: <span class='"+cls+"'>"+label+"</span> <span class='small'>(index "+bandScore+")</span>";
+        $("bandNote").textContent = bandScore<4 ? "No banding this camera can see under this light." :
+          "Banding index "+bandScore+" — a relative, camera-based signal, not a lab flicker percentage. Compare bulbs in the same spot: the one with the higher index is the flicker suspect.";
+        $("saveFlicker").disabled=false;
+        rowMeans=[];
+      }
+    }, 120);
+  }).catch(function(){});
+});
+
+/* ---- saving ---- */
+function save(entry){
+  var log=[]; try{ log=JSON.parse(localStorage.getItem(KEY)||"[]"); }catch(e){}
+  entry.t=new Date().toISOString(); log.unshift(entry);
+  try{ localStorage.setItem(KEY, JSON.stringify(log.slice(0,60))); }catch(e){}
+  renderLog();
+}
+$("saveLux").addEventListener("click", function(){
+  if(luxNow===null) return;
+  save({ kind:"lux", spot:$("spot").value, lux:Math.round(luxNow), how:luxHow });
+  $("saveLux").disabled=true;
+});
+$("saveFlicker").addEventListener("click", function(){
+  if(bandScore===null) return;
+  save({ kind:"flicker", index:bandScore });
+  $("saveFlicker").disabled=true;
+});
+function renderLog(){
+  var log=[]; try{ log=JSON.parse(localStorage.getItem(KEY)||"[]"); }catch(e){}
+  if(!log.length) return;
+  var h="<table><tr><th>When</th><th>Check</th><th>Result</th></tr>";
+  log.forEach(function(r){
+    h+="<tr><td>"+new Date(r.t).toLocaleString()+"</td><td>"+(r.kind==="lux" ? "Light — "+r.spot : "Flicker")+"</td><td>"+(r.kind==="lux" ? "~"+r.lux+" lux ("+r.how+")" : "banding index "+r.index)+"</td></tr>";
+  });
+  $("logBox").innerHTML=h+"</table>";
+}
+guideText(); renderLog();
+</script>
+</body>
+</html>
