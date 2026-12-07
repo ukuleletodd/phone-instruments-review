@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field disturbance test</title>
+<style>
+/* VOICE: bench-instrument manual, plain and exact
+   IDEA: a handheld test meter: yellow housing, needle gauge, chart-recorder strip
+   PICTURE: needle gauge of the heading anomaly, strip chart under it
+   COLOUR and TYPE: meter yellow housing, charcoal ink, signal red trace, blue for raw field; system sans, tabular digits
+   LAYOUT: gauge and live numbers first, chart, guided tests, capability list, log export */
+:root{color-scheme:light dark;--bg:light-dark(#f3f3f1,#121416);--panel:light-dark(#fff,#1b1e21);--ink:light-dark(#15181b,#e9ebec);--mute:light-dark(#5b636b,#9aa3ab);--line:light-dark(#d9dcde,#30353a);--y:#ffc20e;--yi:#1a1a1a;--sig:light-dark(#d4321c,#ff6a52);--b2:light-dark(#2266cc,#6fa8ff);--ok:light-dark(#1d7a3a,#5fd08a);--warn:light-dark(#a35a00,#ffb44d)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1{font-size:clamp(24px,6vw,34px);line-height:1.05;margin:0 0 4px}
+h2{font-size:19px;margin:0 0 10px}
+p{margin:0 0 10px;max-width:68ch}
+.wrap{max-width:980px;margin:0 auto;padding:16px max(4vw,14px) 48px}
+.housing{background:var(--y);color:var(--yi);border-radius:18px;padding:16px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:center}
+.housing .sub{color:#3b3b3b;font-size:14px}
+.gauge{background:#fbfaf3;border-radius:12px;padding:8px 8px 0;box-shadow:inset 0 2px 6px #0003}
+.gauge svg{width:100%;height:auto;display:block}
+.big{font-size:clamp(40px,11vw,64px);font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;margin-top:10px;font-size:14px}
+.nums b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+button,select{font:inherit;font-size:16px;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.main{background:var(--yi);color:var(--y);border-color:var(--yi);font-weight:700}
+.housing button{background:#fffbe9;color:#1a1a1a;border-color:#0002}
+.housing button.main{background:#1a1a1a;color:var(--y)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--b2);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:16px}
+.fig{position:relative;height:260px}.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute);margin-top:6px}
+.sw{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:15px}
+.row label{display:flex;gap:8px;align-items:center}
+input[type=range]{width:160px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.yes{color:var(--ok);font-weight:700}.no{color:var(--sig);font-weight:700}.maybe{color:var(--warn);font-weight:700}
+.msg{font-size:14px;color:var(--mute);min-height:1.4em}
+.verdict{font-size:17px;font-weight:700;margin-top:10px}
+ol{padding-left:22px;margin:0 0 10px}li{margin-bottom:6px}
+@media(max-width:600px){.housing{grid-template-columns:minmax(0,1fr)}.fig{height:220px}}
+@media(prefers-reduced-motion:reduce){#needle{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Field disturbance test</h1>
+  <p class="msg" style="color:var(--mute)">Measures how far the phone's magnetic compass heading is pushed away from its gyroscope heading. A stock web page can't read field strength in µT; this angle is the only magnetic signal it can get.</p>
+
+  <section class="housing" aria-label="Meter">
+    <div class="gauge"><svg id="gsvg" viewBox="0 0 220 128" role="img" aria-label="Needle gauge of heading anomaly"></svg></div>
+    <div>
+      <div class="sub">Heading anomaly</div>
+      <div class="big" id="big">–</div>
+      <div class="nums">
+        <div>Noise σ<b id="nNoise">–</b></div>
+        <div>Peak since zero<b id="nPeak">–</b></div>
+        <div>Rotation rate<b id="nRate">–</b></div>
+        <div>Stream rates<b id="nHz">–</b></div>
+        <div>Raw field |B|<b id="nB">n/a</b></div>
+        <div>Source<b id="nSrc">stopped</b></div>
+      </div>
+      <div class="btns">
+        <button class="main" id="bStart">Start</button>
+        <button id="bZero" disabled>Zero</button>
+        <button id="bMark" disabled>Mark</button>
+      </div>
+      <div class="msg" id="msg" style="color:#3b3b3b"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Strip chart, last 20 s</h2>
+    <div class="fig"><canvas id="cv"></canvas></div>
+    <div class="legend">
+      <span><span class="sw" style="background:var(--sig)"></span>Heading anomaly (°)</span>
+      <span><span class="sw" style="background:var(--b2)"></span>Raw |B| change (µT, only if the browser exposes Magnetometer)</span>
+      <span><span class="sw" style="background:var(--mute)"></span>Threshold ±</span>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <label>Source <select id="sSrc"><option value="auto">Auto (orientation sensors)</option><option value="events">Orientation events</option></select></label>
+      <label>Baseline <select id="sMode"><option value="follow">Follows slowly</option><option value="freeze">Frozen at Zero</option></select></label>
+      <label>Follow time <input type="range" id="rTau" min="2" max="60" value="20"><span id="vTau">20 s</span></label>
+      <label>Threshold <input type="range" id="rThr" min="0.5" max="20" step="0.5" value="3"><span id="vThr">3°</span></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Guided test</h2>
+    <ol>
+      <li>Lay the phone flat on a table, away from metal, and press Start. Leave it alone.</li>
+      <li><b>Noise</b>: press it and don't touch the phone for 10 s.</li>
+      <li><b>Screw</b>: press it, then within 15 s slowly bring a steel screw to about 1 cm from each corner of the phone, front and back, holding it there for a second each. The magnetometer is usually near the top. Keep the phone still.</li>
+      <li><b>Magnet</b>: same as the screw test with a fridge magnet. This is the strongest signal the page can see.</li>
+      <li><b>Rotate</b>: press it and slowly turn the phone about 90° on the table and back, with no metal nearby. Anything the trace shows here is false signal from motion.</li>
+    </ol>
+    <div class="btns">
+      <button id="tNoise" disabled>Noise (10 s)</button>
+      <button id="tScrew" disabled>Screw (15 s)</button>
+      <button id="tMagnet" disabled>Magnet (15 s)</button>
+      <button id="tRotate" disabled>Rotate (15 s)</button>
+    </div>
+    <table><thead><tr><th>Test</th><th>Result</th><th class="n">Anomaly</th><th class="n">Raw ΔB</th></tr></thead><tbody id="res"></tbody></table>
+    <div class="verdict" id="verdict"></div>
+    <p class="msg">No sound or vibration is used on purpose: a speaker or vibration motor has a magnet of its own and would disturb the reading.</p>
+  </section>
+
+  <section class="card">
+    <h2>What this browser exposes</h2>
+    <table><tbody id="caps"></tbody></table>
+  </section>
+
+  <section class="card">
+    <h2>Log</h2>
+    <p class="msg" id="logInfo">Nothing logged yet.</p>
+    <div class="btns">
+      <button id="bCsv">Download CSV</button>
+      <button id="bCopy">Copy CSV</button>
+      <button id="bClear">Clear log</button>
+    </div>
+  </section>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const DEG = 180 / Math.PI;
+const now = () => performance.now();
+const wrap180 = a => ((a + 540) % 360) - 180;
+const mul = (a, b) => { const [ax,ay,az,aw]=a, [bx,by,bz,bw]=b;
+  return [aw*bx+ax*bw+ay*bz-az*by, aw*by-ax*bz+ay*bw+az*bx, aw*bz+ax*by-ay*bx+az*bw, aw*bw-ax*bx-ay*by-az*bz]; };
+const conj = ([x,y,z,w]) => [-x,-y,-z,w];
+function eulerQ(alpha, beta, gamma) { // W3C DeviceOrientation Z-X'-Y'' to quaternion [x,y,z,w]
+  const x = (beta||0)/DEG/2, y = (gamma||0)/DEG/2, z = (alpha||0)/DEG/2;
+  const cX=Math.cos(x), cY=Math.cos(y), cZ=Math.cos(z), sX=Math.sin(x), sY=Math.sin(y), sZ=Math.sin(z);
+  return [sX*cY*cZ - cX*sY*sZ, cX*sY*cZ + sX*cY*sZ, cX*cY*sZ + sX*sY*cZ, cX*cY*cZ - sX*sY*sZ];
+}
+const fmt = (v, d=1, u='°') => (v == null || !isFinite(v)) ? '–' : Math.abs(v) < 0.5 * 10 ** -d ? (0).toFixed(d) + u : (v > 0 ? '+' : '−') + Math.abs(v).toFixed(d) + u;
+const fmtU = (v, d=1, u='°') => (v == null || !isFinite(v)) ? '–' : v.toFixed(d) + u;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---------- state ----------
+let running = false, srcName = '', sensors = [], listeners = [];
+let qa = null, qr = null, qrPrev = null, tRelPrev = null, tCalc = null;
+let prevRaw = null, unw = null, base = null, rate = 0, anomaly = null, peak = 0;
+let bAbs = null, bBase = null, bVec = null, dB = null, tMag = null;
+let cntA = 0, cntR = 0, hzA = 0, hzR = 0, hzT = now(), relIsAbsolute = false;
+let tau = 20, thr = 3, mode = 'follow', pendingMark = '';
+const buf = [], marks = [], log = [], LOG_MAX = 40000;
+let test = null, noiseSigma = null, noiseSigmaB = null, wake = null;
+const results = {};
+
+// ---------- capabilities ----------
+async function caps() {
+  const rows = [
+    ['Secure context (HTTPS or localhost)', isSecureContext],
+    ['Top-level page (not inside a frame)', window.top === window],
+    ['Magnetometer class (raw µT)', 'Magnetometer' in window],
+    ['AbsoluteOrientationSensor', 'AbsoluteOrientationSensor' in window],
+    ['RelativeOrientationSensor', 'RelativeOrientationSensor' in window],
+    ['deviceorientationabsolute event', 'ondeviceorientationabsolute' in window],
+    ['deviceorientation event', 'DeviceOrientationEvent' in window],
+  ];
+  let html = rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n ${v ? 'yes' : 'no'}">${v ? 'yes' : 'no'}</td></tr>`).join('');
+  for (const name of ['accelerometer', 'gyroscope', 'magnetometer']) {
+    let st = 'not queryable';
+    try { st = (await navigator.permissions.query({ name })).state; } catch (e) {}
+    html += `<tr><td>Permission: ${name}</td><td class="n ${st === 'granted' ? 'yes' : st === 'denied' ? 'no' : 'maybe'}">${esc(st)}</td></tr>`;
+  }
+  const ua = navigator.userAgentData ? navigator.userAgentData.brands.map(b => b.brand + ' ' + b.version).join(', ') : navigator.userAgent;
+  html += `<tr><td>Browser</td><td class="n" style="white-space:normal">${esc(ua)}</td></tr>`;
+  $('caps').innerHTML = html;
+}
+
+// ---------- gauge ----------
+const gs = $('gsvg');
+function drawGauge(scale) {
+  let t = '';
+  for (let i = -10; i <= 10; i++) {
+    const a = i * 9 / DEG, r1 = 92, r2 = i % 5 ? 84 : 78;
+    t += `<line x1="${110 + r1*Math.sin(a)}" y1="${118 - r1*Math.cos(a)}" x2="${110 + r2*Math.sin(a)}" y2="${118 - r2*Math.cos(a)}" stroke="#222" stroke-width="${i % 5 ? 1 : 2}"/>`;
+    if (i % 5 === 0) { const v = i / 10 * scale, rl = 66;
+      t += `<text x="${110 + rl*Math.sin(a)}" y="${122 - rl*Math.cos(a)}" font-size="10" text-anchor="middle" fill="#222">${v > 0 ? '+' : ''}${v}°</text>`; }
+  }
+  gs.innerHTML = `<path d="M 18 118 A 92 92 0 0 1 202 118" fill="none" stroke="#222" stroke-width="1.5"/>${t}
+    <g id="needle" style="transform-origin:110px 118px;transition:transform .12s linear"><line x1="110" y1="118" x2="110" y2="30" stroke="#d4321c" stroke-width="2.5" stroke-linecap="round"/></g>
+    <circle cx="110" cy="118" r="6" fill="#222"/>`;
+}
+let gScale = 10; drawGauge(gScale);
+
+// ---------- core maths ----------
+function onRel(q, t) {
+  if (qrPrev && tRelPrev != null) {
+    const dot = Math.abs(q[0]*qrPrev[0] + q[1]*qrPrev[1] + q[2]*qrPrev[2] + q[3]*qrPrev[3]);
+    const dt = (t - tRelPrev) / 1000;
+    if (dt > 0) rate = rate * 0.8 + 0.2 * (2 * Math.acos(Math.min(1, dot)) * DEG / dt);
+  }
+  qrPrev = q; tRelPrev = t; qr = q; cntR++;
+}
+function onAbs(q, t) {
+  qa = q; cntA++;
+  if (!qr) return;
+  const [x, y, z, w] = mul(qa, conj(qr));
+  const raw = Math.atan2(2*(w*z + x*y), 1 - 2*(y*y + z*z)) * DEG;
+  unw = prevRaw == null ? raw : unw + wrap180(raw - prevRaw);
+  prevRaw = raw;
+  const dt = tCalc == null ? 0 : (t - tCalc) / 1000; tCalc = t;
+  if (base == null) base = unw;
+  else if (mode === 'follow' && dt > 0) base += (1 - Math.exp(-dt / tau)) * (unw - base);
+  anomaly = unw - base;
+  if (Math.abs(anomaly) > Math.abs(peak)) peak = anomaly;
+  sample(t, raw);
+}
+function onMag(x, y, z, t) {
+  bVec = [x, y, z]; bAbs = Math.hypot(x, y, z);
+  const dt = tMag == null ? 0 : (t - tMag) / 1000; tMag = t;
+  if (bBase == null) bBase = bAbs;
+  else if (mode === 'follow' && dt > 0) bBase += (1 - Math.exp(-dt / tau)) * (bAbs - bBase);
+  dB = bAbs - bBase;
+}
+function sample(t, raw) {
+  buf.push({ t, a: anomaly, b: dB });
+  while (buf.length && t - buf[0].t > 20000) buf.shift();
+  if (log.length < LOG_MAX) log.push([Math.round(t), srcName, raw.toFixed(2), anomaly.toFixed(3), rate.toFixed(1),
+    bVec ? bVec[0].toFixed(2) : '', bVec ? bVec[1].toFixed(2) : '', bVec ? bVec[2].toFixed(2) : '', bAbs != null ? bAbs.toFixed(2) : '', pendingMark]);
+  pendingMark = '';
+  if (test) test.samples.push({ a: anomaly, b: dB, r: rate });
+}
+
+// ---------- start / stop ----------
+async function start() {
+  stop();
+  $('msg').textContent = '';
+  try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch (e) {}
+  const want = $('sSrc').value;
+  let ok = false;
+  if (want === 'auto' && 'AbsoluteOrientationSensor' in window && 'RelativeOrientationSensor' in window) ok = startSensors();
+  if (!ok) startEvents();
+  startMag();
+  running = true; setButtons();
+  try { wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+  setTimeout(() => {
+    if (!running) return;
+    if (!cntA && !cntR) $('msg').textContent = 'No readings after 3 s. Check the Motion sensors permission for this site, or try the other Source.';
+    else if (!cntA) $('msg').textContent = 'The absolute (compass) stream is silent: this browser gives no magnetic signal at all.';
+    else if (!cntR) $('msg').textContent = 'The relative (gyroscope) stream is silent, so motion cannot be separated from magnetic change.';
+    else if (relIsAbsolute) $('msg').textContent = 'This browser reports both events as absolute; the anomaly will read near zero.';
+  }, 3000);
+}
+function startSensors() {
+  try {
+    const a = new AbsoluteOrientationSensor({ frequency: 60 });
+    const r = new RelativeOrientationSensor({ frequency: 60 });
+    a.onreading = () => onAbs(Array.from(a.quaternion), now());
+    r.onreading = () => onRel(Array.from(r.quaternion), now());
+    const fail = e => { $('msg').textContent = 'Orientation sensor error: ' + (e.error ? e.error.name + ' ' + e.error.message : 'unknown') + '. Switched to orientation events.'; stopSensors(); startEvents(); };
+    a.onerror = fail; r.onerror = fail;
+    r.start(); a.start();
+    sensors.push(a, r); srcName = 'sensors'; $('nSrc').textContent = 'orientation sensors';
+    return true;
+  } catch (e) { $('msg').textContent = 'Orientation sensors refused (' + e.name + '); using events.'; return false; }
+}
+function startEvents() {
+  const fa = e => { if (e.alpha != null) onAbs(eulerQ(e.alpha, e.beta, e.gamma), now()); };
+  const fr = e => { if (e.alpha == null) return; if (e.absolute) relIsAbsolute = true; onRel(eulerQ(e.alpha, e.beta, e.gamma), now()); };
+  addEventListener('deviceorientationabsolute', fa); addEventListener('deviceorientation', fr);
+  listeners.push(['deviceorientationabsolute', fa], ['deviceorientation', fr]);
+  srcName = 'events'; $('nSrc').textContent = 'orientation events';
+}
+function startMag() {
+  if (!('Magnetometer' in window)) return;
+  try {
+    const m = new Magnetometer({ frequency: 60 });
+    m.onreading = () => onMag(m.x, m.y, m.z, now());
+    m.onerror = () => {};
+    m.start(); sensors.push(m);
+  } catch (e) {}
+}
+function stopSensors() { for (const s of sensors) { try { s.stop(); } catch (e) {} } sensors = []; }
+function stop() {
+  stopSensors();
+  for (const [n, f] of listeners) removeEventListener(n, f);
+  listeners = []; running = false; test = null;
+  qa = qr = qrPrev = tRelPrev = tCalc = prevRaw = unw = base = anomaly = null; rate = 0; peak = 0;
+  bAbs = bBase = bVec = dB = tMag = null; cntA = cntR = 0; relIsAbsolute = false;
+  $('nSrc').textContent = 'stopped';
+  if (wake) { try { wake.release(); } catch (e) {} wake = null; }
+  setButtons();
+}
+function zero() { base = unw; bBase = bAbs; peak = 0; buf.length = 0; marks.length = 0; }
+function setButtons() {
+  $('bStart').textContent = running ? 'Stop' : 'Start';
+  for (const id of ['bZero', 'bMark', 'tNoise', 'tScrew', 'tMagnet', 'tRotate']) $(id).disabled = !running || !!test;
+  $('bStart').disabled = !!test;
+}
+
+// ---------- guided tests ----------
+const TESTS = { noise: ['Noise', 10, 'tNoise'], screw: ['Screw', 15, 'tScrew'], magnet: ['Magnet', 15, 'tMagnet'], rotate: ['Rotate', 15, 'tRotate'] };
+function runTest(key) {
+  const recent = buf.filter(s => s.t > now() - 1000);
+  const ref = recent.length ? recent.reduce((s, x) => s + x.a, 0) / recent.length : (anomaly || 0);
+  const refB = recent.filter(s => s.b != null);
+  test = { key, t0: now(), ref, refB: refB.length ? refB.reduce((s, x) => s + x.b, 0) / refB.length : null, samples: [] };
+  marks.push({ t: now(), label: TESTS[key][0] });
+  if (mode === 'follow') { $('sMode').value = 'freeze'; mode = 'freeze'; test.restoreFollow = true; }
+  setButtons(); tick();
+}
+function tick() {
+  if (!test) return;
+  const [label, dur, id] = TESTS[test.key];
+  const left = dur - (now() - test.t0) / 1000;
+  if (left > 0) { $(id).textContent = `${label}: ${left.toFixed(0)} s`; setTimeout(tick, 250); return; }
+  $(id).textContent = `${label} (${dur} s)`;
+  finishTest();
+}
+function finishTest() {
+  const T = test; test = null;
+  if (T.restoreFollow) { mode = 'follow'; $('sMode').value = 'follow'; }
+  const S = T.samples, n = S.length;
+  let r;
+  if (!n) r = { text: 'no samples', a: null, b: null };
+  else if (T.key === 'noise') {
+    const m = S.reduce((s, x) => s + x.a, 0) / n;
+    noiseSigma = Math.sqrt(S.reduce((s, x) => s + (x.a - m) ** 2, 0) / n);
+    const SB = S.filter(x => x.b != null);
+    if (SB.length) { const mb = SB.reduce((s, x) => s + x.b, 0) / SB.length; noiseSigmaB = Math.sqrt(SB.reduce((s, x) => s + (x.b - mb) ** 2, 0) / SB.length); }
+    r = { text: `σ over ${n} samples`, a: noiseSigma, b: noiseSigmaB, u: 'σ' };
+  } else if (T.key === 'rotate') {
+    const moving = S.filter(x => x.r > 5);
+    const pk = moving.reduce((m, x) => Math.max(m, Math.abs(x.a - T.ref)), 0);
+    const maxR = S.reduce((m, x) => Math.max(m, x.r), 0);
+    r = { text: moving.length ? `false signal while turning (max ${maxR.toFixed(0)}°/s)` : 'no rotation seen', a: pk, b: null };
+  } else {
+    const pk = S.reduce((m, x) => Math.max(m, Math.abs(x.a - T.ref)), 0);
+    const pkB = T.refB == null ? null : S.filter(x => x.b != null).reduce((m, x) => Math.max(m, Math.abs(x.b - T.refB)), 0);
+    let text = 'peak change from start';
+    if (noiseSigma) { const k = pk / Math.max(noiseSigma, 0.05);
+      text = k >= 10 && pk >= 2 ? `<span class="yes">clear</span>, ${k.toFixed(0)}× noise` : k >= 4 ? `<span class="maybe">weak</span>, ${k.toFixed(1)}× noise` : `<span class="no">not detected</span>, ${k.toFixed(1)}× noise`; }
+    r = { text, a: pk, b: pkB };
+  }
+  results[T.key] = r;
+  renderResults(); setButtons();
+}
+function renderResults() {
+  $('res').innerHTML = Object.keys(TESTS).filter(k => results[k]).map(k => { const r = results[k];
+    return `<tr><td>${TESTS[k][0]}</td><td>${r.text}</td><td class="n">${fmtU(r.a, 2)}</td><td class="n">${r.b == null ? '–' : fmtU(r.b, 2, ' µT')}</td></tr>`; }).join('');
+  const s = results.screw, n = results.noise, rot = results.rotate;
+  let v = '';
+  if (s && n && s.a != null) {
+    const k = s.a / Math.max(n.a || 0.05, 0.05);
+    if (k >= 10 && s.a >= 2) v = 'This phone shows a screw at about 1 cm clearly when it is held still.';
+    else if (k >= 4) v = 'This phone shows a screw only faintly. A sweep across a wall would miss many fasteners.';
+    else v = 'This phone does not show a screw through the heading. It cannot find fasteners this way.';
+    if (rot && rot.a != null && rot.a >= s.a * 0.5) v += ' Turning the phone produces a false signal at least half as large as the screw, so a moving sweep would give false hits.';
+  }
+  $('verdict').textContent = v;
+}
+
+// ---------- chart ----------
+const cv = $('cv'), cx = cv.getContext('2d');
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888'; }
+function resize() { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); }
+new ResizeObserver(resize).observe(cv);
+function draw() {
+  const d = devicePixelRatio || 1, W = cv.width / d, H = cv.height / d;
+  cx.setTransform(d, 0, 0, d, 0, 0); cx.clearRect(0, 0, W, H);
+  const tNow = now(), L = 38, R = W > 520 ? 48 : 8, top = 8, bot = H - 18;
+  const xOf = t => L + (W - L - R) * (1 - (tNow - t) / 20000);
+  let am = Math.max(thr * 1.5, 2); for (const s of buf) am = Math.max(am, Math.abs(s.a) * 1.15);
+  let bm = 1; for (const s of buf) if (s.b != null) bm = Math.max(bm, Math.abs(s.b) * 1.15);
+  const yA = v => top + (bot - top) * (0.5 - v / am / 2), yB = v => top + (bot - top) * (0.5 - v / bm / 2);
+  cx.font = '11px system-ui'; cx.fillStyle = css('--mute'); cx.strokeStyle = css('--line'); cx.lineWidth = 1;
+  for (const v of [-am, -am/2, 0, am/2, am]) { const y = yA(v); cx.beginPath(); cx.moveTo(L, y); cx.lineTo(W - R, y); cx.stroke(); cx.fillText((v > 0 ? '+' : '') + v.toFixed(v && Math.abs(v) < 10 ? 1 : 0) + '°', 2, y + 4); }
+  if (W > 520 && buf.some(s => s.b != null)) for (const v of [-bm, 0, bm]) cx.fillText((v > 0 ? '+' : '') + v.toFixed(1) + ' µT', W - R + 4, yB(v) + 4);
+  cx.fillText('−20 s', L, H - 4); cx.fillText('now', W - R - 22, H - 4);
+  cx.setLineDash([4, 4]); cx.strokeStyle = css('--mute');
+  for (const v of [thr, -thr]) { cx.beginPath(); cx.moveTo(L, yA(v)); cx.lineTo(W - R, yA(v)); cx.stroke(); }
+  cx.setLineDash([]);
+  for (const m of marks) { if (tNow - m.t > 20000) continue; const x = xOf(m.t); cx.strokeStyle = css('--mute'); cx.beginPath(); cx.moveTo(x, top); cx.lineTo(x, bot); cx.stroke(); cx.fillText(m.label, x + 3, top + 10); }
+  const line = (key, col, yf) => { cx.strokeStyle = col; cx.lineWidth = 2; cx.beginPath(); let on = false;
+    for (const s of buf) { if (s[key] == null) { on = false; continue; } const x = xOf(s.t), y = yf(s[key]); on ? cx.lineTo(x, y) : cx.moveTo(x, y); on = true; } cx.stroke(); };
+  line('b', css('--b2'), yB); line('a', css('--sig'), yA);
+}
+
+// ---------- UI loop ----------
+function frame() {
+  const t = now();
+  if (t - hzT >= 1000) { hzA = cntA; hzR = cntR; cntA = cntR = 0; hzT = t; }
+  if (running) {
+    $('big').textContent = fmt(anomaly, 1);
+    $('big').style.color = anomaly != null && Math.abs(anomaly) >= thr ? '#b3200f' : '';
+    $('nNoise').textContent = noiseSigma == null ? 'run Noise' : fmtU(noiseSigma, 2);
+    $('nPeak').textContent = fmt(peak, 1);
+    $('nRate').textContent = fmtU(rate, 0, '°/s');
+    $('nHz').textContent = `${hzA} / ${hzR} Hz`;
+    $('nB').textContent = bAbs == null ? 'n/a' : `${bAbs.toFixed(1)} µT (${fmt(dB, 1, '')})`;
+    const s = Math.abs(anomaly || 0), want = s > 36 ? 90 : s > 16 ? 40 : s > 8 ? 20 : 10;
+    if (want !== gScale) { gScale = want; drawGauge(gScale); }
+    const n = document.getElementById('needle');
+    if (n) n.style.transform = `rotate(${Math.max(-90, Math.min(90, (anomaly || 0) / gScale * 90))}deg)`;
+    $('logInfo').textContent = `${log.length} rows logged${log.length >= LOG_MAX ? ' (full)' : ''}.`;
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+// ---------- CSV ----------
+const csv = () => 't_ms,source,raw_offset_deg,anomaly_deg,rotation_dps,bx_uT,by_uT,bz_uT,b_abs_uT,mark\n' + log.map(r => r.join(',')).join('\n');
+$('bCsv').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv()], { type: 'text/csv' })); a.download = 'field-test-' + Date.now() + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+$('bCopy').onclick = async () => { try { await navigator.clipboard.writeText(csv()); $('logInfo').textContent = 'Copied ' + log.length + ' rows.'; } catch (e) { $('logInfo').textContent = 'Copy was refused; use Download.'; } };
+$('bClear').onclick = () => { log.length = 0; $('logInfo').textContent = 'Log cleared.'; };
+
+// ---------- controls ----------
+$('bStart').onclick = () => running ? stop() : start();
+$('bZero').onclick = zero;
+let markN = 0;
+$('bMark').onclick = () => { markN++; pendingMark = 'M' + markN; marks.push({ t: now(), label: 'M' + markN }); };
+for (const k of Object.keys(TESTS)) $(TESTS[k][2]).onclick = () => runTest(k);
+$('sMode').onchange = e => { mode = e.target.value; if (mode === 'freeze') zero(); };
+$('rTau').oninput = e => { tau = +e.target.value; $('vTau').textContent = tau + ' s'; };
+$('rThr').oninput = e => { thr = +e.target.value; $('vThr').textContent = thr + '°'; };
+$('sSrc').onchange = () => { if (running) start(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && running) { stop(); $('msg').textContent = 'Stopped because the page was hidden. Press Start again.'; } });
+
+caps(); resize(); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
