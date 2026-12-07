@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Noise Diary — A Dated Evidence Record</title>
+<style>
+  :root{ --ink:#1f2733; --accent:#28536B; --accent2:#5E8CA8; --paper:#f8fafb; --card:#fff; --line:#cfdde6; --warn:#9a3b1e; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; font-family:Verdana,Geneva,sans-serif; background:var(--paper); color:var(--ink); }
+  header{ background:var(--accent); color:#fff; padding:14px 16px; }
+  header h1{ margin:0; font-family:Georgia,serif; font-size:22px; }
+  header p{ margin:4px 0 0; font-size:12.5px; opacity:.92; }
+  main{ max-width:760px; margin:0 auto; padding:14px 14px 40px; }
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin:12px 0; }
+  h2{ font-family:Georgia,serif; font-size:17px; margin:2px 0 8px; }
+  p, li{ font-size:13.5px; line-height:1.5; }
+  .honest{ border-left:5px solid var(--accent2); }
+  button{ min-height:48px; font-size:15px; border:0; border-radius:10px; padding:10px 16px; background:var(--accent); color:#fff; cursor:pointer; }
+  button.alt{ background:#e2ecf1; color:var(--ink); }
+  button.rec{ background:#a33327; }
+  button:disabled{ opacity:.45; }
+  label{ display:block; font-size:12.5px; font-weight:bold; margin:10px 0 4px; }
+  select, input, textarea{ width:100%; min-height:44px; font-size:16px; padding:8px; border:1px solid #b3c7d1; border-radius:8px; background:#fff; }
+  .big{ font-size:30px; font-weight:bold; text-align:center; margin:6px 0; font-variant-numeric:tabular-nums; }
+  .barWrap{ background:#e2ecf1; border-radius:8px; height:16px; overflow:hidden; }
+  .bar{ background:var(--accent2); height:100%; width:0%; transition:width .12s; }
+  .entry{ border-bottom:1px solid var(--line); padding:10px 0; }
+  .entry h3{ margin:0 0 4px; font-size:14.5px; }
+  .small{ font-size:12px; opacity:.85; }
+  audio{ width:100%; margin-top:6px; }
+  @media print{ button, header, .noprint{ display:none; } }
+</style>
+</head>
+<body>
+<div id="oicBar" style="display:none;text-align:right;padding:8px 2px 0;">
+  <a id="oicBtn" href="#" style="display:inline-block;font:600 13px/1 Verdana, sans-serif;color:#16233F;background:#E8A317;border-radius:999px;padding:10px 16px;text-decoration:none;">Open in Chrome</a>
+</div>
+<script>
+(function(){
+  var ua = navigator.userAgent || "";
+  var isAndroid = /Android/i.test(ua);
+  var isPlainChrome = /Chrome\//.test(ua) && !/SamsungBrowser|EdgA|Edg\/|OPR\/|Brave/i.test(ua);
+  if (!isAndroid || isPlainChrome) return;
+  var bar = document.getElementById('oicBar');
+  var btn = document.getElementById('oicBtn');
+  if (!bar || !btn) return;
+  btn.href = 'intent://' + location.host + location.pathname + location.search +
+    '#Intent;scheme=https;package=com.android.chrome;end';
+  bar.style.display = 'block';
+})();
+</script>
+
+<header>
+  <h1>Noise Diary</h1>
+  <p>Phone Instruments · the dated record that turns "it's loud" into evidence</p>
+</header>
+<main>
+  <div class="card honest">
+    <h2>What this is — honestly</h2>
+    <p>Noise Diary builds a <strong>clean, dated evidence record</strong> of noise events: when each one started, how long it lasted, how loud it was relative to your room's quiet, what it sounded like (a recording, kept on your phone), and your note about it. That is the document a landlord, a housing officer or a mediator actually asks for.</p>
+    <p>Phone microphones report <strong>relative levels, not calibrated decibels</strong> — so levels here are labelled relative/estimated, and the diary says so on its own export. A pattern of dated events with recordings carries weight even without lab numbers; a diary that invented precision would carry none.</p>
+    <p class="small">Know your local rules on recording — in most places recording noise that reaches your own home is fine, but the diary is a record for a dispute, not legal advice.</p>
+  </div>
+
+  <div class="card">
+    <h2>Log an event</h2>
+    <div class="big" id="liveLevel">— dB (relative)</div>
+    <div class="barWrap"><div class="bar" id="liveBar"></div></div>
+    <label for="cat">What kind of noise?</label>
+    <select id="cat">
+      <option value="Neighbours — music / TV">Neighbours — music / TV</option>
+      <option value="Neighbours — voices / shouting">Neighbours — voices / shouting</option>
+      <option value="Neighbours — impact (banging, footsteps)">Neighbours — impact (banging, footsteps)</option>
+      <option value="Building — plumbing / pipes">Building — plumbing / pipes</option>
+      <option value="Building — appliance / HVAC">Building — appliance / HVAC</option>
+      <option value="Outside — traffic / works / alarms">Outside — traffic / works / alarms</option>
+      <option value="Other">Other</option>
+    </select>
+    <label for="note">Note (what it was, where from, who was affected)</label>
+    <textarea id="note" rows="2" placeholder="e.g. Bass through the bedroom wall; children woken twice"></textarea>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+      <button type="button" id="startEv" class="rec">● Start event</button>
+      <button type="button" id="stopEv" disabled>■ Stop & save event</button>
+      <button type="button" id="quickEv" class="alt">Log a past event (no recording)</button>
+    </div>
+    <p class="small" id="evStatus">An event records the time, the levels, and the audio while it runs. Audio stays on this phone — export it from the entry below when you need it.</p>
+  </div>
+
+  <div class="card">
+    <h2>The diary</h2>
+    <div id="diaryBox"><p class="small">No entries yet.</p></div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;" class="noprint">
+      <button type="button" id="exportCsv" class="alt">Export the record (CSV)</button>
+      <button type="button" id="printDiary" class="alt">Print / save the diary</button>
+    </div>
+    <p class="small">The CSV carries every entry's date, start, duration, category, relative levels and note — the tidy summary to attach to a complaint. Recordings export one at a time from their entries (phones limit how much audio a web app can hold, so keep long-running disputes backed up).</p>
+  </div>
+</main>
+<script>
+"use strict";
+var KEY="fac_noise_diary_v1";
+function $(id){ return document.getElementById(id); }
+var actx=null, analyser=null, raf=null, liveDb=null;
+var ev=null; /* { start, vals:[], recorder, chunks:[] } */
+var audioStore={}; /* entryId -> objectURL (session only; downloads persist it) */
+
+function ensureMic(){
+  if(analyser) return Promise.resolve();
+  return navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false } })
+  .then(function(s){
+    window._ndStream=s;
+    actx=new (window.AudioContext||window.webkitAudioContext)();
+    if(actx.state==="suspended") actx.resume();
+    var src=actx.createMediaStreamSource(s);
+    analyser=actx.createAnalyser(); analyser.fftSize=2048;
+    src.connect(analyser); tick();
+  })
+  .catch(function(){ alert("Microphone access is needed. Allow it and try again — audio never leaves this phone unless you export it."); throw new Error("mic"); });
+}
+var bufArr=new Float32Array(2048);
+function tick(){
+  if(!analyser) return;
+  analyser.getFloatTimeDomainData(bufArr);
+  var sum=0; for(var i=0;i<bufArr.length;i++) sum+=bufArr[i]*bufArr[i];
+  var rms=Math.sqrt(sum/bufArr.length);
+  liveDb = rms>0 ? 20*Math.log10(rms) : -100;
+  $("liveLevel").textContent=liveDb.toFixed(1)+" dB (relative)";
+  $("liveBar").style.width=Math.max(0, Math.min(100, (liveDb+90)/70*100))+"%";
+  if(ev) ev.vals.push(liveDb);
+  raf=requestAnimationFrame(tick);
+}
+function loadEntries(){ try{ return JSON.parse(localStorage.getItem(KEY)||"[]"); }catch(e){ return []; } }
+function saveEntries(list){ try{ localStorage.setItem(KEY, JSON.stringify(list.slice(0,300))); }catch(e){ alert("Storage is full — export the diary and delete old entries."); } }
+function stats(vals){
+  if(!vals.length) return { avg:null, peak:null };
+  var s=0, p=-Infinity;
+  vals.forEach(function(v){ s+=v; if(v>p) p=v; });
+  return { avg:Math.round(s/vals.length*10)/10, peak:Math.round(p*10)/10 };
+}
+$("startEv").addEventListener("click", function(){
+  ensureMic().then(function(){
+    ev={ start:new Date(), vals:[], chunks:[], recorder:null };
+    try{
+      var rec=new MediaRecorder(window._ndStream);
+      rec.ondataavailable=function(e){ if(e.data && e.data.size) ev.chunks.push(e.data); };
+      rec.start(1000); ev.recorder=rec;
+    }catch(e){ /* levels-only event */ }
+    $("startEv").disabled=true; $("stopEv").disabled=false;
+    $("evStatus").textContent="Recording the event — levels and audio are being captured. Stop it when the noise stops.";
+  }).catch(function(){});
+});
+$("stopEv").addEventListener("click", function(){
+  if(!ev) return;
+  var done=ev; ev=null;
+  var end=new Date();
+  function finish(audioUrl){
+    var st=stats(done.vals);
+    var entry={ id:"e"+done.start.getTime(), t:done.start.toISOString(), durSec:Math.round((end-done.start)/1000),
+      cat:$("cat").value, note:$("note").value||"", avg:st.avg, peak:st.peak, hasAudio:!!audioUrl };
+    var list=loadEntries(); list.unshift(entry); saveEntries(list);
+    if(audioUrl) audioStore[entry.id]=audioUrl;
+    $("note").value="";
+    $("startEv").disabled=false; $("stopEv").disabled=true;
+    $("evStatus").textContent="Saved. The entry is below, dated and timed.";
+    renderDiary();
+  }
+  if(done.recorder && done.recorder.state!=="inactive"){
+    done.recorder.onstop=function(){
+      var blob=new Blob(done.chunks, { type: done.recorder.mimeType || "audio/webm" });
+      finish(URL.createObjectURL(blob));
+    };
+    done.recorder.stop();
+  } else finish(null);
+});
+$("quickEv").addEventListener("click", function(){
+  var when=prompt("When did it happen? (e.g. 2026-12-05 23:40)", "");
+  if(when===null) return;
+  var entry={ id:"e"+Date.now(), t:when, durSec:null, cat:$("cat").value, note:$("note").value||"", avg:null, peak:null, hasAudio:false, past:true };
+  var list=loadEntries(); list.unshift(entry); saveEntries(list);
+  $("note").value=""; renderDiary();
+});
+function esc(s){ return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
+function renderDiary(){
+  var list=loadEntries();
+  if(!list.length){ $("diaryBox").innerHTML="<p class='small'>No entries yet.</p>"; return; }
+  var h="";
+  list.forEach(function(r){
+    var when = r.past ? esc(r.t)+" (logged afterwards)" : new Date(r.t).toLocaleString();
+    h+="<div class='entry'><h3>"+when+" — "+esc(r.cat)+"</h3>"+
+      "<p class='small'>"+(r.durSec!==null && r.durSec!==undefined ? "Duration "+Math.floor(r.durSec/60)+"m "+(r.durSec%60)+"s · " : "")+
+      (r.avg!==null && r.avg!==undefined ? "Levels (relative): average "+r.avg.toFixed(1)+" dB, peak "+r.peak.toFixed(1)+" dB · " : "No levels (past event) · ")+
+      (r.hasAudio ? "Recording attached" : "No recording")+"</p>"+
+      (r.note ? "<p>"+esc(r.note)+"</p>" : "")+
+      (r.hasAudio && audioStore[r.id] ? "<audio controls src='"+audioStore[r.id]+"'></audio><p class='small'><a href='"+audioStore[r.id]+"' download='noise-"+r.id+".webm'>Download this recording</a></p>" : "")+
+      (r.hasAudio && !audioStore[r.id] ? "<p class='small'>Recording was captured in an earlier session of this page — download recordings before closing the page to keep them.</p>" : "")+
+      "</div>";
+  });
+  $("diaryBox").innerHTML=h;
+}
+$("exportCsv").addEventListener("click", function(){
+  var list=loadEntries();
+  var rows=[["date","start_iso","duration_seconds","category","avg_level_db_relative","peak_level_db_relative","recording","note","levels_note"]];
+  list.slice().reverse().forEach(function(r){
+    rows.push([ r.past? r.t : new Date(r.t).toLocaleDateString(), r.t, r.durSec===null?"":r.durSec, r.cat,
+      r.avg===null||r.avg===undefined?"":r.avg, r.peak===null||r.peak===undefined?"":r.peak, r.hasAudio?"yes":"no",
+      (r.note||"").replace(/"/g,'""'), "Levels are relative phone-microphone readings, not calibrated decibels" ]);
+  });
+  var csv=rows.map(function(r){ return r.map(function(c){ return '"'+String(c)+'"'; }).join(","); }).join("\n");
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([csv], { type:"text/csv" }));
+  a.download="noise-diary.csv"; a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+});
+$("printDiary").addEventListener("click", function(){ window.print(); });
+renderDiary();
+</script>
+</body>
+</html>
