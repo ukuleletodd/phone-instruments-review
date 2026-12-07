@@ -54,6 +54,51 @@
   if (!bar || !btn) return;
   btn.href = 'intent://' + location.host + location.pathname + location.search +
     '#Intent;scheme=https;package=com.android.chrome;end';
+  // Tap behaviour: try the Chrome handoff; if this browser swallows it (the
+  // page never loses visibility), show a fallback panel after ~1 second with
+  // the page URL, a copy button and the menu route into Chrome.
+  btn.addEventListener('click', function(){
+    var gone = false;
+    function markGone(){ gone = true; }
+    document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'hidden') markGone(); });
+    window.addEventListener('pagehide', markGone);
+    setTimeout(function(){
+      if (gone || document.visibilityState === 'hidden') return;
+      if (document.getElementById('oicPanel')) return;
+      var panel = document.createElement('div');
+      panel.id = 'oicPanel';
+      panel.style.cssText = 'margin:8px 2px 0;padding:10px 12px;background:#FFF8E6;border:1px solid #E8A317;border-radius:10px;font:13px/1.5 Verdana, sans-serif;color:#1A1814;text-align:left;';
+      var url = location.href;
+      panel.innerHTML = '<div style="font-weight:700;margin-bottom:4px;">Opening Chrome did not work in this browser.</div>' +
+        '<div>Copy this page\'s link and paste it into Chrome, or use this app\'s menu \u2192 <b>Open in Chrome</b>:</div>' +
+        '<div style="margin:8px 0;padding:6px 8px;background:#fff;border:1px solid #ddd;border-radius:6px;word-break:break-all;font-size:12px;">' + url + '</div>';
+      var copy = document.createElement('button');
+      copy.type = 'button';
+      copy.textContent = 'Copy link';
+      copy.style.cssText = 'font:600 13px/1 Verdana, sans-serif;color:#16233F;background:#E8A317;border:0;border-radius:999px;padding:9px 14px;cursor:pointer;';
+      copy.addEventListener('click', function(){
+        function done(){ copy.textContent = 'Copied'; }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(done, function(){ fallbackCopy(); });
+        } else { fallbackCopy(); }
+        function fallbackCopy(){
+          var ta = document.createElement('textarea');
+          ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); done(); } catch(e) { copy.textContent = 'Select the link above'; }
+          document.body.removeChild(ta);
+        }
+      });
+      var close = document.createElement('button');
+      close.type = 'button';
+      close.textContent = 'Close';
+      close.style.cssText = 'font:600 13px/1 Verdana, sans-serif;color:#1A1814;background:transparent;border:1px solid #bbb;border-radius:999px;padding:9px 14px;margin-left:8px;cursor:pointer;';
+      close.addEventListener('click', function(){ panel.remove(); });
+      panel.appendChild(copy);
+      panel.appendChild(close);
+      bar.parentNode.insertBefore(panel, bar.nextSibling);
+    }, 1000);
+  });
   var isWebView = /; wv\)/.test(ua);
   var isPlainChrome = /Chrome\//.test(ua) && !isWebView && !/SamsungBrowser|EdgA|Edg\/|OPR\/|Brave/i.test(ua);
   if (!isPlainChrome) { bar.style.display = 'block'; return; }
