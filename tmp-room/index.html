@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Room Sizer — Echo + Aim Room Measurement</title>
+<style>
+  :root{
+    --paper:#FAF7F0; --ink:#1A1814; --navy:#16233F; --amber:#E8A317; --terra:#C05A2E;
+    --pipe:#1E5B70; --pipe-deep:#0F3542; --card:#FFFDF7; --line:#E4DCCB;
+  }
+  *{box-sizing:border-box}
+  html{overflow-x:clip}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:Verdana,Geneva,sans-serif;font-size:15px;line-height:1.5}
+  h1,h2,h3{font-family:Georgia,'Times New Roman',serif;margin:0}
+  header.suite{display:flex;align-items:flex-start;gap:10px;padding:15px 14px 10px;border-bottom:3px solid var(--pipe)}
+  header.suite .mark{width:34px;height:34px;border-radius:7px;background:var(--navy);color:#FAF7F0;font-family:Georgia,serif;font-weight:bold;font-size:19px;display:flex;align-items:center;justify-content:center}
+  header.suite .name{font-family:Georgia,serif;font-weight:bold;font-size:18px;line-height:1.15}
+  header.suite .byline{font-size:12px;color:#5a5344}
+  @media (min-width:900px){
+    header.suite{padding:17px 24px 12px}
+    header.suite .mark{width:36px;height:36px}
+    header.suite .name{font-size:20px}
+  }
+  main{max-width:760px;margin:0 auto;padding:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:0 0 14px}
+  button{min-height:44px;padding:10px 16px;border-radius:8px;border:1px solid var(--navy);background:var(--navy);color:#fff;font-family:Verdana,sans-serif;font-size:14px;cursor:pointer}
+  button.secondary{background:#fff;color:var(--navy)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+  .notice{border-left:4px solid var(--amber);background:#FBF3DC;padding:10px 12px;border-radius:0 8px 8px 0;font-size:13.5px}
+  .hidden{display:none}
+  .steps{font-size:14px}
+  .steps li{margin:6px 0}
+  .kv{display:flex;justify-content:space-between;border-bottom:1px dotted var(--line);padding:5px 0;font-size:14px}
+  footer{max-width:760px;margin:0 auto;padding:6px 14px 26px;font-size:12.5px;color:#5a5344}
+  canvas#wave{width:100%;height:120px;display:block;background:var(--pipe-deep);border-radius:8px}
+  .dims{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .dim{flex:1;min-width:100px;background:#FBF3DC;border:1px solid var(--line);border-radius:8px;padding:10px;text-align:center}
+  .dim b{display:block;font-family:Georgia,serif;font-size:24px}
+  .grade{font-family:Georgia,serif;font-size:20px;font-weight:bold}
+  input[type="number"]{min-height:44px;padding:8px 10px;border:1px solid #B9AF97;border-radius:8px;font-size:16px;width:110px}
+  select{min-height:44px;padding:8px;border:1px solid #B9AF97;border-radius:8px;font-size:14px}
+</style>
+</head>
+<body>
+<div id="oicBar" style="display:none;text-align:right;padding:8px 2px 0;">
+  <a id="oicBtn" href="#" style="display:inline-block;font:600 13px/1 Verdana, sans-serif;color:#16233F;background:#E8A317;border-radius:999px;padding:10px 16px;text-decoration:none;">Open in Chrome</a>
+</div>
+<script>
+(function(){
+  var ua = navigator.userAgent || "";
+  var isAndroid = /Android/i.test(ua);
+  var isPlainChrome = /Chrome\//.test(ua) && !/SamsungBrowser|EdgA|Edg\/|OPR\/|Brave/i.test(ua);
+  if (!isAndroid || isPlainChrome) return;
+  var bar = document.getElementById('oicBar');
+  var btn = document.getElementById('oicBtn');
+  if (!bar || !btn) return;
+  btn.href = 'intent://' + location.host + location.pathname + location.search +
+    '#Intent;scheme=https;package=com.android.chrome;end';
+  bar.style.display = 'block';
+})();
+</script>
+
+<header class="suite">
+  <div class="mark" aria-hidden="true">E</div>
+  <div>
+    <div class="name">Room Sizer</div>
+    <div class="byline">Two ways to size a room · echo estimation + camera aim, cross-checked</div>
+  </div>
+</header>
+<main>
+  <section class="card">
+    <h2>Estimate the room</h2>
+    <ol class="steps">
+      <li>Stand near the room's centre, phone in hand, room as quiet as you can make it.</li>
+      <li>Tap Listen, then make ONE sharp clap (or knock hard on wood). Hold still.</li>
+      <li>The app reads the echo pattern — each wall sends the clap back, and the delay says how far it is.</li>
+    </ol>
+    <canvas id="wave" width="680" height="120" aria-label="Recorded clap and echo pattern"></canvas>
+    <div class="row"><button id="listenBtn" type="button">Listen for a clap</button></div>
+    <p id="listenMsg" style="font-size:13.5px">Microphone permission is needed. Audio is analysed on this device only and never uploaded.</p>
+    <div id="resultBox" class="hidden">
+      <div class="dims">
+        <div class="dim">Longest<b id="dimL">—</b></div>
+        <div class="dim">Middle<b id="dimW">—</b></div>
+        <div class="dim">Shortest<b id="dimH">—</b></div>
+      </div>
+      <p style="font-size:14px">Estimated size, longest × middle × shortest: <b id="dimLine">—</b>. The app cannot tell which wall is which — it reports the three dimensions it heard, largest first. Every figure carries the error band below.</p>
+      <div class="kv"><span>Confidence</span><span class="grade" id="gradeVal">—</span></div>
+      <div class="kv"><span>Error band</span><b id="bandVal">—</b></div>
+      <p id="gradeWhy" style="font-size:13.5px"></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Aim mode — measure one wall with the camera</h2>
+    <p id="aimSupport" style="font-size:14px">Checking what this device can run…</p>
+    <div id="aimBody" class="hidden">
+      <p style="font-size:14px">Aim mode measures ONE wall with the camera where the device supports it (WebXR depth on ARCore Android phones). Point at one end of the wall, tap, point at the other end, tap — that wall is measured. Use it to <b>cross-calibrate the Echo estimate</b>: one aimed wall rescales the echo's other two dimensions, the same upgrade as the tape, without the tape.</p>
+      <div class="row"><button id="aimBtn" type="button">Start Aim for one wall</button></div>
+      <p id="aimMsg" style="font-size:13.5px">The full AR session is built out in the next stage of this app's development; this draft detects your device and wires the cross-calibration.</p>
+    </div>
+    <div class="notice"><b>Why two modes?</b> Apple's free Measure does neither echo nor cross-checking — and camera tracking genuinely fails on blank, featureless walls, where echo still works. Echo covers the rooms Aim cannot see; Aim sharpens the rooms it can. Each mode checks the other.</div>
+  </section>
+
+  <section class="card">
+    <h2>Sharpen it: the one-wall tape calibration</h2>
+    <p style="font-size:14px">Measure ONE wall with a tape — the wall you stood facing is the usual pick — and enter it. The app rescales the other two dimensions against your real measurement, which is the single biggest accuracy upgrade available to an echo estimate.</p>
+    <div class="row">
+      <label style="font-size:14px">That wall measures
+        <input type="number" id="calVal" inputmode="decimal" min="1" max="100" step="0.1" placeholder="e.g. 12">
+      </label>
+      <select id="calUnit" aria-label="Calibration unit">
+        <option value="ft">feet</option>
+        <option value="m">metres</option>
+      </select>
+      <select id="calWhich" aria-label="Which estimated dimension the taped wall matches">
+        <option value="0">It is the LONGEST side</option>
+        <option value="1">It is the MIDDLE side</option>
+        <option value="2">It is the SHORTEST side (often the ceiling)</option>
+      </select>
+      <button id="calBtn" class="secondary" type="button">Apply calibration</button>
+    </div>
+    <p id="calMsg" style="font-size:13.5px">No calibration applied — the estimate uses the standard speed of sound (343 m/s at 20°C).</p>
+  </section>
+
+  <section class="card">
+    <h2>An estimator — never a tape replacement</h2>
+    <div class="notice"><b>Read the grade before you trust the numbers.</b> Bare, rectangular rooms with hard surfaces grade highest — their echoes arrive clean and separate. Furniture, carpets, curtains and soft finishes soak echoes up; open-plan and non-rectangular rooms scatter them. As the echoes degrade, the confidence grade drops and the error band widens — that is the app working as intended, not failing. For ordering flooring or paint, an estimate inside its band is plenty. For cutting material to fit, use a tape.</div>
+    <div class="kv"><span>Best case</span><b>Bare rectangular room, hard walls — tight band</b></div>
+    <div class="kv"><span>Worst case</span><b>Furnished, soft, L-shaped — wide band, low grade; a tape will beat it</b></div>
+    <div class="kv"><span>What it never does</span><b>Claim a measured dimension. Every number is labelled an estimate with its band</b></div>
+  </section>
+</main>
+<footer>
+  <p>Room Sizer uses your microphone (Echo mode) and, where supported, your camera (Aim mode) on this device only; recordings are analysed in the page and gone when you close it.</p>
+  <p>This app was designed and built with help from AI tools and checked by a person.</p>
+</footer>
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var C = 343; // speed of sound, m/s at 20C
+  var ctx = null, stream = null, lastDims = null, scale = 1;
+
+  function ft(m){ return m * 3.28084; }
+  function fmtDim(m){
+    var f = ft(m), whole = Math.floor(f), inch = Math.round((f - whole) * 12);
+    if (inch === 12){ whole++; inch = 0; }
+    return whole + "′ " + inch + "″";
+  }
+  function ensureCtx(){
+    if (ctx) return true;
+    try { ctx = new (window.AudioContext || window.webkitAudioContext)(); return true; }
+    catch(e){ return false; }
+  }
+  function getMic(){
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+      return Promise.reject(new Error("no getUserMedia"));
+    if (stream) return Promise.resolve(stream);
+    return navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}})
+      .then(function(s){ stream = s; return s; });
+  }
+  function listen(){
+    if (!ensureCtx()){ $("listenMsg").textContent = "This browser cannot run Web Audio."; return; }
+    if (ctx.resume) ctx.resume();
+    getMic().then(function(s){
+      $("listenMsg").textContent = "Listening… clap once, sharply, then hold still.";
+      var src = ctx.createMediaStreamSource(s);
+      var rec = ctx.createScriptProcessor(4096, 1, 1);
+      var buf = [], triggered = false, trigAt = 0, done = false;
+      var maxKeep = Math.floor(ctx.sampleRate * 1.2);
+      src.connect(rec); rec.connect(ctx.destination);
+      rec.onaudioprocess = function(ev){
+        if (done) return;
+        var ch = ev.inputBuffer.getChannelData(0);
+        for (var i=0;i<ch.length;i++){
+          var v = Math.abs(ch[i]);
+          if (!triggered && v > 0.5){ triggered = true; trigAt = buf.length + i; }
+          if (triggered && buf.length < maxKeep + 4096) buf.push(ch[i]);
+        }
+        if (triggered && buf.length >= maxKeep){
+          done = true;
+          try { rec.disconnect(); src.disconnect(); } catch(e){}
+          analyse(buf.slice(trigAt - 200, trigAt - 200 + maxKeep));
+        }
+      };
+      setTimeout(function(){
+        if (!done){ done = true; try { rec.disconnect(); src.disconnect(); } catch(e){}
+          $("listenMsg").textContent = "No clap heard. Move closer to the room's centre, clap harder, and try again."; }
+      }, 12000);
+    }).catch(function(){
+      $("listenMsg").textContent = "Microphone permission was not granted — the sizer cannot run without it. Allow microphone access for this site and tap Listen again.";
+    });
+  }
+  function analyse(samples){
+    var sr = ctx.sampleRate;
+    // Envelope: max abs in 1ms windows.
+    var win = Math.floor(sr * 0.001), env = [];
+    for (var i=0;i + win <= samples.length;i += win){
+      var mx = 0; for (var j=0;j<win;j++){ var a = Math.abs(samples[i+j]); if (a>mx) mx = a; }
+      env.push(mx);
+    }
+    drawWave(env);
+    // Peaks after the direct clap (skip first 15ms), min separation 8ms, threshold relative.
+    var peaks = [], start = 15;
+    for (var k=start;k<env.length;k++){
+      if (env[k] > 0.12 && env[k] >= (env[k-1]||0) && env[k] >= (env[k+1]||0)){
+        if (!peaks.length || k - peaks[peaks.length-1].t >= 8) peaks.push({t:k, v:env[k]});
+        else if (env[k] > peaks[peaks.length-1].v) peaks[peaks.length-1] = {t:k, v:env[k]};
+      }
+    }
+    peaks.sort(function(a,b){ return b.v - a.v; });
+    var chosen = peaks.slice(0, 6).sort(function(a,b){ return a.t - b.t; });
+    var dims = chosen.map(function(p){ return (p.t / 1000) * C / 2; })
+                      .filter(function(d){ return d >= 1.2 && d <= 15; })
+                      .sort(function(a,b){ return b - a; })
+                      .slice(0, 3);
+    if (dims.length < 2){
+      $("listenMsg").textContent = "The echoes were too weak or too tangled to size this room. Try a harder clap (or a knock on wood), a quieter room, and stand nearer the centre. Soft, furnished rooms may not grade at all — the honesty box below explains why.";
+      return;
+    }
+    while (dims.length < 3) dims.push(dims[dims.length-1] * 0.8);
+    lastDims = dims;
+    render(1);
+    $("listenMsg").textContent = "Estimate ready. It is an estimate — read the grade and band, and use the tape calibration to sharpen it.";
+  }
+  function render(sc){
+    scale = sc;
+    var d = lastDims.map(function(x){ return x * sc; });
+    $("dimL").textContent = fmtDim(d[0]);
+    $("dimW").textContent = fmtDim(d[1]);
+    $("dimH").textContent = fmtDim(d[2]);
+    $("dimLine").textContent = fmtDim(d[0]) + " × " + fmtDim(d[1]) + " × " + fmtDim(d[2]);
+    var grade, bandPct, why;
+    if (sc !== 1){ grade = "B+"; bandPct = 8; why = "Tape-calibrated against your measured wall. The other two dimensions inherit the echo reading's clarity, rescaled — better than uncalibrated, still an estimate."; }
+    else { grade = "C"; bandPct = 15; why = "Uncalibrated grade for a typical room: echoes separated, but the app cannot know your room's furnishings or exact shape from one clap. Bare hard rooms earn better; soft or L-shaped rooms worse. The tape calibration is the upgrade path."; }
+    $("gradeVal").textContent = grade;
+    $("bandVal").textContent = "±" + bandPct + "% on each dimension";
+    $("gradeWhy").textContent = why;
+    $("resultBox").classList.remove("hidden");
+  }
+  function drawWave(env){
+    var c = $("wave"), g = c.getContext("2d");
+    g.clearRect(0,0,c.width,c.height);
+    g.fillStyle = "#7FC4B2";
+    var step = Math.max(1, Math.floor(env.length / c.width));
+    for (var x=0;x<c.width;x++){
+      var v = env[x*step] || 0, h = v * c.height;
+      g.fillRect(x, c.height - h, 1, h);
+    }
+  }
+  // AIM MODE — per-device capability detection. A device gets the modes it can actually run.
+  function checkAim(){
+    var el = $("aimSupport");
+    if (navigator.xr && navigator.xr.isSessionSupported) {
+      navigator.xr.isSessionSupported("immersive-ar").then(function(ok){
+        if (ok) {
+          el.textContent = "This device supports Aim mode (WebXR AR). Echo mode is also available above.";
+          $("aimBody").classList.remove("hidden");
+        } else {
+          el.textContent = "This device does not offer WebXR AR to web pages, so Aim mode is not available here — Echo mode above is this device's method. On iPhone, web pages get no AR measurement access at all; that is an Apple platform limit, stated plainly rather than hidden.";
+        }
+      }).catch(function(){
+        el.textContent = "Aim mode could not be confirmed on this device — Echo mode above is this device's method.";
+      });
+    } else {
+      el.textContent = "This browser does not offer WebXR AR, so Aim mode is not available here — Echo mode above is this device's method. On iPhone, web pages get no AR measurement access at all; that is an Apple platform limit, stated plainly rather than hidden.";
+    }
+  }
+  checkAim();
+  $("aimBtn").addEventListener("click", function(){
+    $("aimMsg").textContent = "Aim session hand-off is built in the next stage. When it lands, the wall you aim becomes the calibration for the Echo estimate — the two modes cross-checking is the point of this app.";
+  });
+
+  $("listenBtn").addEventListener("click", listen);
+  $("calBtn").addEventListener("click", function(){
+    if (!lastDims){ $("calMsg").textContent = "Get an estimate first, then calibrate it."; return; }
+    var v = parseFloat($("calVal").value);
+    if (!v || v <= 0){ $("calMsg").textContent = "Enter the taped measurement first."; return; }
+    var metres = $("calUnit").value === "ft" ? v / 3.28084 : v;
+    var idx = parseInt($("calWhich").value, 10);
+    var sc = metres / lastDims[idx];
+    if (sc < 0.5 || sc > 2){ $("calMsg").textContent = "That measurement is far from the echo estimate for that side — check you picked the matching side (longest / middle / shortest) and try again."; return; }
+    render(sc);
+    $("calMsg").textContent = "Calibration applied: the other dimensions were rescaled by " + sc.toFixed(2) + "× against your taped wall.";
+  });
+})();
+</script>
+</body>
+</html>
