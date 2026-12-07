@@ -67,15 +67,40 @@
 <script>
 (function(){
   var ua = navigator.userAgent || "";
-  var isAndroid = /Android/i.test(ua);
-  var isPlainChrome = /Chrome\//.test(ua) && !/SamsungBrowser|EdgA|Edg\/|OPR\/|Brave/i.test(ua);
-  if (!isAndroid || isPlainChrome) return;
+  if (!/Android/i.test(ua)) return;
   var bar = document.getElementById('oicBar');
   var btn = document.getElementById('oicBtn');
   if (!bar || !btn) return;
   btn.href = 'intent://' + location.host + location.pathname + location.search +
     '#Intent;scheme=https;package=com.android.chrome;end';
-  bar.style.display = 'block';
+  var isWebView = /; wv\)/.test(ua);
+  var isPlainChrome = /Chrome\//.test(ua) && !isWebView && !/SamsungBrowser|EdgA|Edg\/|OPR\/|Brave/i.test(ua);
+  if (!isPlainChrome) { bar.style.display = 'block'; return; }
+  // Plain-Chrome token: hide the button only if the sensor path actually goes
+  // live. Feature detection, not UA — a WebView that merely carries a Chrome
+  // token never delivers a magnetometer reading, so the button shows there.
+  if (!('Magnetometer' in window)) { bar.style.display = 'block'; return; }
+  var settled = false;
+  try {
+    var probe = new Magnetometer({frequency: 1});
+    var timer = setTimeout(function(){
+      if (settled) return; settled = true;
+      try { probe.stop(); } catch(e) {}
+      bar.style.display = 'block';
+    }, 1800);
+    probe.addEventListener('reading', function(){
+      if (settled) return; settled = true;
+      clearTimeout(timer);
+      try { probe.stop(); } catch(e) {}
+      // A reading arrived: the sensor path is live; the button stays hidden.
+    });
+    probe.addEventListener('error', function(){
+      if (settled) return; settled = true;
+      clearTimeout(timer);
+      bar.style.display = 'block';
+    });
+    probe.start();
+  } catch(e) { bar.style.display = 'block'; }
 })();
 </script>
 
