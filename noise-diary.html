@@ -177,6 +177,10 @@ var audioStore={}; /* entryId -> objectURL (session only; downloads persist it) 
 
 function ensureMic(){
   if(analyser) return Promise.resolve();
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    $("evStatus").textContent="This browser cannot open the microphone for web pages (in-app browsers can't), so events can't be recorded here. Open this page in Chrome with the button at the top, allow the microphone, and recording will work.";
+    return Promise.reject(new Error("no getUserMedia"));
+  }
   return navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false } })
   .then(function(s){
     window._ndStream=s;
@@ -186,7 +190,7 @@ function ensureMic(){
     analyser=actx.createAnalyser(); analyser.fftSize=2048;
     src.connect(analyser); tick();
   })
-  .catch(function(){ alert("Microphone access is needed. Allow it and try again — audio never leaves this phone unless you export it."); throw new Error("mic"); });
+  .catch(function(){ $("evStatus").textContent="Microphone permission was not granted — recording can't start without it. Allow microphone access for this site and tap Start event again. Audio never leaves this phone unless you export it."; throw new Error("mic"); });
 }
 var bufArr=new Float32Array(2048);
 function tick(){
@@ -208,9 +212,17 @@ function stats(vals){
   vals.forEach(function(v){ s+=v; if(v>p) p=v; });
   return { avg:Math.round(s/vals.length*10)/10, peak:Math.round(p*10)/10 };
 }
+var ndWakeLock=null;
+function ndHoldScreen(){
+  if(!("wakeLock" in navigator)) return Promise.resolve(false);
+  return navigator.wakeLock.request("screen").then(function(wl){ ndWakeLock=wl; return true; }).catch(function(){ return false; });
+}
 $("startEv").addEventListener("click", function(){
   ensureMic().then(function(){
     ev={ start:new Date(), vals:[], chunks:[], recorder:null };
+    ndHoldScreen().then(function(held){
+      if(!held) $("evStatus").textContent="Recording — one caution: this phone can't be held awake by a web page, so keep the screen on and the phone plugged in, or recording may stop when the screen sleeps.";
+    });
     try{
       var rec=new MediaRecorder(window._ndStream);
       rec.ondataavailable=function(e){ if(e.data && e.data.size) ev.chunks.push(e.data); };
@@ -222,6 +234,7 @@ $("startEv").addEventListener("click", function(){
 });
 $("stopEv").addEventListener("click", function(){
   if(!ev) return;
+  if(ndWakeLock){ try{ ndWakeLock.release(); }catch(e){} ndWakeLock=null; }
   var done=ev; ev=null;
   var end=new Date();
   function finish(audioUrl){

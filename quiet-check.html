@@ -223,6 +223,8 @@ $("stopNoise").addEventListener("click", function(){
 /* ---- microphone + relative level ---- */
 function ensureMic(){
   if(analyser) return Promise.resolve();
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+    return Promise.reject(new Error("no getUserMedia"));
   return navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false } })
   .then(function(s){
     stream=s;
@@ -233,7 +235,7 @@ function ensureMic(){
     src.connect(analyser);
     tick();
   })
-  .catch(function(){ alert("Microphone access is needed to measure. Allow it and try again — audio never leaves this phone."); throw new Error("mic"); });
+  .catch(function(){ throw new Error("mic"); });
 }
 var bufArr=new Float32Array(2048);
 function tick(){
@@ -261,7 +263,9 @@ function measure(which, outEl, stepEl){
       stepEl.className="step done";
       showResult();
     }, 5000);
-  }).catch(function(){});
+  }).catch(function(){
+    outEl.textContent="The microphone couldn't be opened — either this browser can't offer it to web pages (in-app browsers can't) or permission wasn't granted. Open this page in Chrome with the button at the top, allow the microphone, and tap Measure again. Audio never leaves this phone.";
+  });
 }
 $("m1").addEventListener("click", function(){ measure("source", $("r1"), $("step1")); });
 $("m2").addEventListener("click", function(){ measure("through", $("r2"), $("step2")); });

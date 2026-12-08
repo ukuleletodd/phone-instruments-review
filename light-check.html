@@ -240,9 +240,13 @@ var probe=document.createElement("canvas"); probe.width=64; probe.height=64;
 var pctx=probe.getContext("2d", { willReadFrequently:true });
 function ensureCam(){
   if(camStream) return Promise.resolve();
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    $("luxSource").textContent="This browser cannot open the camera for web pages (in-app browsers can't), so the camera check can't run here. Open this page in Chrome with the button at the top and it will work.";
+    return Promise.reject(new Error("no getUserMedia"));
+  }
   return navigator.mediaDevices.getUserMedia({ video:{ facingMode:"environment" }, audio:false })
   .then(function(s){ camStream=s; video.srcObject=s; })
-  .catch(function(){ alert("Camera access is needed for this check. Allow it and try again — images never leave this phone."); throw new Error("cam"); });
+  .catch(function(){ $("luxSource").textContent="Camera permission was not granted — this check can't run without it. Allow camera access for this site and tap again. Images never leave this phone."; throw new Error("cam"); });
 }
 function frameLuminance(){
   if(!camStream || video.readyState<2) return null;

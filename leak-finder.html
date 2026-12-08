@@ -388,11 +388,20 @@
       nwTimer=setInterval(sample, 250);
       $("nwStart").disabled=true; $("nwStop").disabled=false;
       $("nwStatus").textContent="Night Watch started "+new Date().toLocaleTimeString()+" — settling a quiet baseline…";
+      if("wakeLock" in navigator){
+        navigator.wakeLock.request("screen").then(function(wl){ nwWakeLock=wl; }).catch(function(){
+          $("nwStatus").textContent="Night Watch is running — one caution: this phone would not let the page hold the screen awake, so leave the screen on and the phone plugged in, or Night Watch may stop when the screen sleeps.";
+        });
+      } else {
+        $("nwStatus").textContent="Night Watch is running — one caution: this phone can't be held awake by a web page, so leave the screen on and the phone plugged in, or Night Watch may stop when the screen sleeps.";
+      }
     })
     .catch(function(){ $("nwStatus").textContent="Microphone permission was not granted — Night Watch cannot run without it."; });
   });
+  var nwWakeLock=null;
   $("nwStop").addEventListener("click", function(){
     if(nwTimer) clearInterval(nwTimer);
+    if(nwWakeLock){ try{ nwWakeLock.release(); }catch(e){} nwWakeLock=null; }
     if(nwStream) nwStream.getTracks().forEach(function(t){ t.stop(); });
     running=false;
     var nights=loadNights();
