@@ -49,87 +49,109 @@
   <a id="oicBtn" href="#" style="display:inline-block;font:600 13px/1 Verdana, sans-serif;color:#16233F;background:#E8A317;border-radius:999px;padding:10px 16px;text-decoration:none;">Open in Chrome</a>
 </div>
 <script>
+/* OIC v4: 530 B name check + Android WebView/in-app detection + v3 fallback panel. No sensor probe. */
 (function(){
+  try {
   var ua = navigator.userAgent || "";
-  if (!/Android/i.test(ua)) return;
+  if (!/Android/i.test(ua)) return; // never desktop, never iOS
+  var other = /SamsungBrowser|EdgA|Edg\/|OPR\/|OPT\/|Opera|Brave|Vivaldi|YaBrowser|YaApp|UCBrowser|UCWEB|MiuiBrowser|HuaweiBrowser|HeyTapBrowser|VivoBrowser|DuckDuckGo|Silk\/|Whale\/|QQBrowser|Quark|Puffin|OculusBrowser|Ecosia/i;
+  var inApp = /;\s*wv\)|Version\/[\d.]+ Chrome\/|FBAN|FBAV|FB_IAB|FB4A|Instagram|Barcelona|musical_ly|Bytedance|TikTok|trill_|\bLine\/|MicroMessenger|GSA\/|LinkedInApp|Twitter|Snapchat|Pinterest|Telegram|KAKAOTALK|NAVER\(|DaumApps|Discord|Reddit/i;
+  // Optional UA-CH / Brave signals: can only reveal the bar; plain Chrome never matches.
+  var extra = false;
+  try {
+    var b = navigator.userAgentData && navigator.userAgentData.brands, s = "";
+    for (var i = 0; b && i < b.length; i++) s += b[i].brand + "|";
+    extra = /Brave|Edge|Opera|Samsung|Yandex|Vivaldi|DuckDuckGo|WebView|Whale|Huawei|Miui/i.test(s) ||
+      !!(navigator.brave && typeof navigator.brave.isBrave == "function");
+  } catch (e) {}
+  var isPlainChrome = /Chrome\//.test(ua) && !other.test(ua) && !inApp.test(ua) && !extra;
+  if (isPlainChrome) return;
   var bar = document.getElementById('oicBar');
   var btn = document.getElementById('oicBtn');
   if (!bar || !btn) return;
   btn.href = 'intent://' + location.host + location.pathname + location.search +
     '#Intent;scheme=https;package=com.android.chrome;end';
-  // Tap behaviour: try the Chrome handoff; if this browser swallows it (the
-  // page never loses visibility), show a fallback panel after ~1 second with
-  // the page URL, a copy button and the menu route into Chrome.
+  bar.style.display = 'block';
+
+  // Fallback panel if the tap doesn't take us away (no pagehide / hidden) within ~1 s.
+  var pending, panel;
+  function disarm(){
+    if (!pending) return;
+    clearTimeout(pending.t);
+    document.removeEventListener('visibilitychange', pending.v);
+    window.removeEventListener('pagehide', disarm);
+    pending = null;
+  }
   btn.addEventListener('click', function(){
-    var gone = false;
-    function markGone(){ gone = true; }
-    document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'hidden') markGone(); });
-    window.addEventListener('pagehide', markGone);
-    setTimeout(function(){
-      if (gone || document.visibilityState === 'hidden') return;
-      if (document.getElementById('oicPanel')) return;
-      var panel = document.createElement('div');
-      panel.id = 'oicPanel';
-      panel.style.cssText = 'margin:8px 2px 0;padding:10px 12px;background:#FFF8E6;border:1px solid #E8A317;border-radius:10px;font:13px/1.5 Verdana, sans-serif;color:#1A1814;text-align:left;';
-      var url = location.href;
-      panel.innerHTML = '<div style="font-weight:700;margin-bottom:4px;">Opening Chrome did not work in this browser.</div>' +
-        '<div>Copy this page\'s link and paste it into Chrome, or use this app\'s menu \u2192 <b>Open in Chrome</b>:</div>' +
-        '<div style="margin:8px 0;padding:6px 8px;background:#fff;border:1px solid #ddd;border-radius:6px;word-break:break-all;font-size:12px;">' + url + '</div>';
-      var copy = document.createElement('button');
-      copy.type = 'button';
-      copy.textContent = 'Copy link';
-      copy.style.cssText = 'font:600 13px/1 Verdana, sans-serif;color:#16233F;background:#E8A317;border:0;border-radius:999px;padding:9px 14px;cursor:pointer;';
-      copy.addEventListener('click', function(){
-        function done(){ copy.textContent = 'Copied'; }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(url).then(done, function(){ fallbackCopy(); });
-        } else { fallbackCopy(); }
-        function fallbackCopy(){
-          var ta = document.createElement('textarea');
-          ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0';
-          document.body.appendChild(ta); ta.select();
-          try { document.execCommand('copy'); done(); } catch(e) { copy.textContent = 'Select the link above'; }
-          document.body.removeChild(ta);
-        }
-      });
-      var close = document.createElement('button');
-      close.type = 'button';
-      close.textContent = 'Close';
-      close.style.cssText = 'font:600 13px/1 Verdana, sans-serif;color:#1A1814;background:transparent;border:1px solid #bbb;border-radius:999px;padding:9px 14px;margin-left:8px;cursor:pointer;';
-      close.addEventListener('click', function(){ panel.remove(); });
-      panel.appendChild(copy);
-      panel.appendChild(close);
-      bar.parentNode.insertBefore(panel, bar.nextSibling);
-    }, 1000);
+    disarm();
+    pending = {
+      v: function(){ if (document.visibilityState == 'hidden') disarm(); },
+      t: setTimeout(function(){ disarm(); try { if (document.visibilityState != 'hidden') show(); } catch (e) {} }, 1000)
+    };
+    document.addEventListener('visibilitychange', pending.v);
+    window.addEventListener('pagehide', disarm);
   });
-  var isWebView = /; wv\)/.test(ua);
-  var isPlainChrome = /Chrome\//.test(ua) && !isWebView && !/SamsungBrowser|EdgA|Edg\/|OPR\/|Brave/i.test(ua);
-  if (!isPlainChrome) { bar.style.display = 'block'; return; }
-  // Plain-Chrome token: hide the button only if the sensor path actually goes
-  // live. Feature detection, not UA — a WebView that merely carries a Chrome
-  // token never delivers a magnetometer reading, so the button shows there.
-  if (!('Magnetometer' in window)) { bar.style.display = 'block'; return; }
-  var settled = false;
-  try {
-    var probe = new Magnetometer({frequency: 1});
-    var timer = setTimeout(function(){
-      if (settled) return; settled = true;
-      try { probe.stop(); } catch(e) {}
-      bar.style.display = 'block';
-    }, 1800);
-    probe.addEventListener('reading', function(){
-      if (settled) return; settled = true;
-      clearTimeout(timer);
-      try { probe.stop(); } catch(e) {}
-      // A reading arrived: the sensor path is live; the button stays hidden.
+  function el(tag, css, text){
+    var n = document.createElement(tag);
+    n.style.cssText = css;
+    n.textContent = text || '';
+    return n;
+  }
+  function focusPanel(){
+    try { panel.focus({preventScroll: true}); } catch (e) { panel.focus(); }
+    var r = panel.getBoundingClientRect();
+    if (r.bottom > innerHeight || r.top < 0) panel.scrollIntoView({block: 'nearest'});
+  }
+  function close(){
+    if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
+    panel = null;
+    btn.focus();
+  }
+  function show(){
+    if (panel && panel.parentNode) return focusPanel();
+    var url = location.href, pill = 'font:600 13px/1 Verdana, sans-serif;border-radius:999px;padding:9px 14px;min-height:44px;cursor:pointer;';
+    panel = el('div', 'margin:8px 0 0;padding:10px 12px;background:#FFF8E6;border:1px solid #E8A317;border-radius:10px;font:13px/1.5 Verdana, sans-serif;color:#1A1814;text-align:left;box-sizing:border-box;');
+    panel.id = 'oicPanel';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-labelledby', 'oicPanelTitle');
+    panel.setAttribute('tabindex', '-1');
+    var title = el('div', 'font-weight:700;margin-bottom:4px;', 'Chrome did not open from here.');
+    title.id = 'oicPanelTitle';
+    var link = el('div', 'margin:8px 0;padding:6px 8px;background:#fff;border:1px solid #ddd;border-radius:6px;word-break:break-all;overflow-wrap:anywhere;font-size:12px;', url);
+    var status = el('div', 'font-size:12px;margin-top:6px;');
+    status.setAttribute('role', 'status');
+    var copy = el('button', pill + 'color:#16233F;background:#E8A317;border:0;', 'Copy link');
+    var shut = el('button', pill + 'color:#1A1814;background:transparent;border:1px solid #bbb;margin-left:8px;', 'Close');
+    copy.type = shut.type = 'button';
+    function copied(){ status.textContent = 'Link copied. Open Chrome and paste it into the address bar.'; }
+    function fallbackCopy(){
+      var ok = false, ta = el('textarea', 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;');
+      ta.value = url;
+      ta.setAttribute('readonly', '');
+      document.body.appendChild(ta);
+      ta.select();
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      copy.focus();
+      if (ok) return copied();
+      status.textContent = 'Copy is blocked here. Press and hold the link above to copy it.';
+      try { var r = document.createRange(); r.selectNodeContents(link); getSelection().removeAllRanges(); getSelection().addRange(r); } catch (e) {}
+    }
+    copy.addEventListener('click', function(){
+      try { navigator.clipboard.writeText(url).then(copied, fallbackCopy); } catch (e) { fallbackCopy(); }
     });
-    probe.addEventListener('error', function(){
-      if (settled) return; settled = true;
-      clearTimeout(timer);
-      bar.style.display = 'block';
-    });
-    probe.start();
-  } catch(e) { bar.style.display = 'block'; }
+    shut.addEventListener('click', close);
+    panel.addEventListener('keydown', function(e){ if (e.key == 'Escape') close(); });
+    panel.appendChild(title);
+    panel.appendChild(el('div', '', 'Copy this page’s link and paste it into Chrome, or open this app’s menu (⋮ or ⋯) and choose Open in Chrome or Open in browser:'));
+    panel.appendChild(link);
+    panel.appendChild(copy);
+    panel.appendChild(shut);
+    panel.appendChild(status);
+    bar.appendChild(panel);
+    focusPanel();
+  }
+  } catch (e) {}
 })();
 </script>
 
@@ -143,7 +165,10 @@
 <main>
   <section class="card" id="unsupportedCard">
     <h2>Checking your phone's sensor…</h2>
-    <p id="supportMsg">Looking for a magnetometer this page is allowed to read.</p>
+    <p style="font-weight:bold;letter-spacing:.02em">Free — Experimental</p>
+<details style="margin:8px 0"><summary><b>Before you tap Start — the one setting this needs (Android Chrome)</b></summary>
+<p>Chrome keeps this sensor behind an experimental setting: open <b>chrome://flags</b>, search <b>Experimental Web Platform features</b>, set it to <b>Enabled</b>, then relaunch Chrome and open this page again. On <b>iPhone</b>, web pages cannot read the magnetometer at all — an Apple platform limit — so this instrument cannot run there. On Windows/Mac desktop Chrome the same flag applies.</p></details>
+<p id="supportMsg">Looking for a magnetometer this page is allowed to read.</p>
   </section>
 
   <section class="card hidden" id="meterCard">
@@ -258,7 +283,7 @@
       var sensor = new Magnetometer({frequency: 15});
       sensor.addEventListener("reading", function(){ onReading(sensor); });
       sensor.addEventListener("error", function(e){
-        showUnsupported("The magnetometer could not be started (" + (e.error && e.error.name ? e.error.name : "error") + "). On Android Chrome this usually means sensor permission is off for this site.");
+        showUnsupported("The magnetometer could not be started (" + (e.error && e.error.name ? e.error.name : "error") + "). On Android Chrome this usually means sensor permission is off for this site. In Chrome, check that motion sensors are allowed for this site: menu ⋮ → Settings → Site settings → Motion sensors → Allow, then reload this page.");
         msg.textContent = "Sensor start failed — see the note at the top of the page.";
       });
       sensor.start();
@@ -299,7 +324,7 @@
   });
 
   if (!("Magnetometer" in window)) {
-    showUnsupported("Checking… this browser has not exposed a magnetometer yet. If you are on iPhone: web pages cannot read the magnetometer on iOS at all — an Apple platform limit — so this instrument cannot run here. On Android, use Chrome and tap Start measuring below.");
+    showUnsupported("Checking… this browser has not exposed a magnetometer yet. If you are on iPhone: web pages cannot read the magnetometer on iOS at all — an Apple platform limit — so this instrument cannot run here. On Android, use Chrome and tap Start measuring below. In Chrome, check that motion sensors are allowed for this site: menu ⋮ → Settings → Site settings → Motion sensors → Allow, then reload this page.");
   } else {
     showUnsupported("Magnetometer found. Do the figure-8 calibration below, then tap Start measuring.");
   }
